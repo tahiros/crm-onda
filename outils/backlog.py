@@ -12,11 +12,14 @@ for d, l in collections.OrderedDict((x['dn'], [y for y in X if y['dn'] == x['dn'
     if l: L.append(f"| {l[0]['d']} {d} | {len(l)} | " + ' ; '.join(f"{y['r']} : {y['n'] or y['t']}" for y in l) + ' |')
 L += ['', '## Pratiques de référence non couvertes', ''] + [f"- **{p['pratique']}** ({p['theme']}). {p['pourquoi']}" for p in pilotage.PRATIQUES if p['statut'] == 'À prévoir']
 L += ['', '## Socle technique', '',
-      '- **Authentification d’entreprise :** brancher l’annuaire (SSO) et un second facteur ; le mode sécurisé actuel repose sur un mot de passe local.',
+      '- **Authentification d’entreprise :** brancher l’annuaire (SSO). Le second facteur existe (code à usage unique), mais son activation n’est pas imposée à la connexion : les profils qui l’exigent sont seulement relancés.',
+      '- **Secret du second facteur :** conservé en clair dans la base, comme l’exige le calcul du code. En production, le chiffrer avec une clé tenue hors de la base. Le blocage après cinq codes faux est tenu en mémoire : il repart de zéro au redémarrage du serveur.',
       '- **Verrouillage :** cinq échecs suspendent le compte quinze minutes ; un tiers qui connaît un identifiant peut donc bloquer son titulaire. À compléter par une limite par adresse et une alerte à l’administrateur.',
       '- **Chiffrement du transport :** le serveur parle HTTP. Hors de l’ordinateur local, le placer derrière un frontal HTTPS et définir `CRM_HTTPS=1`.',
-      '- **Base de données :** SQLite en mode document (une ligne JSON par enregistrement), lue en entier à chaque requête. Suffisant pour une maquette ; à remplacer par un schéma relationnel pour des volumes réels.',
-      '- **Interfaces :** l’ERP, COSMOS et la messagerie sont simulés. Les contrats d’interface F01 à F08 restent à écrire avec les éditeurs retenus.',
-      '- **Tests d’interface :** `tests/ui` demande Node, Playwright et Chrome ; ils ne tournent pas avec `unittest`.',
-      '- **Rejets de ventes :** la donnée rejetée est écartée des analyses ; il n’y a pas encore d’import réel de fichier COSMOS, donc pas de contrôle de format ni de référentiel.', '']
+      '- **Base de données :** SQLite en mode document (une ligne JSON par enregistrement), lue en entier à chaque requête, et l’état complet est renvoyé au navigateur. Suffisant pour une maquette ; à remplacer par un schéma relationnel et des lectures paginées pour des volumes réels.',
+      '- **Droit d’export :** appliqué par le serveur sur l’export Excel. Les données visibles à l’écran restent copiables : le droit d’export ne remplace pas le droit de lecture.',
+      '- **Interfaces :** l’ERP, COSMOS, la messagerie, les SMS, la signature électronique et le coffre documentaire sont simulés. Les contrats d’interface restent à écrire avec les éditeurs retenus.',
+      '- **Assistants :** les notes sont composées par règles. Le branchement d’un modèle de langage reste à faire, dans le cadre déjà posé (sources autorisées, droits de l’utilisateur, journal).',
+      '- **Hors ligne :** limité aux visites de contrôle. Pas de notification quand l’application est fermée.',
+      '- **Tests d’interface :** `tests/ui` demande Node, Playwright et Chrome ; ils ne tournent pas avec `unittest`.', '']
 open(os.path.join(R, 'BACKLOG.md'), 'w', encoding='utf-8').write('\n'.join(L)); print(len(L), 'lignes')

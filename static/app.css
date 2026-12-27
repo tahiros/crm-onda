@@ -90,3 +90,6 @@ svg.orga{display:block;max-width:100%;height:auto;margin:0 auto}svg.orga text{fo
 
 /* v3 lot 5 : conversations */
 .msg.moi{background:var(--bleu-c);margin-left:10%}
+
+/* v3 : confort tactile. Sur un écran tactile, les liens de tableau et de liste, les en-têtes triables et les boutons-liens offrent au moins 28 px de hauteur. */
+@media (pointer:coarse),(max-width:760px){main td a,main .li a,main .fil a,main dd a,.lien,th button,main .note a,main .ct a:not(.b),main .kan a{display:inline-block;min-height:28px;padding-top:5px;padding-bottom:5px}.onglets a{min-width:44px;text-align:center}th button{min-width:28px}main td small a,main li small a{min-height:24px;padding-top:3px;padding-bottom:3px}}

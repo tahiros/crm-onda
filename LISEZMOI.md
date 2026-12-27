@@ -29,12 +29,21 @@ Le navigateur s'ouvre sur http://localhost:8080. Si ce port est pris, le termina
 8. **Pilotage des concessions** (écran A5) : échéancier des conventions et lancement d'une consultation, conventions au minimum garanti, dépense par passager par aéroport, plan d'audit, prévisions à trois mois, référentiel des bonnes pratiques.
 9. **Qualité des ventes** (A5, onglet Qualité des ventes) : avec Hind Raji, traitez une anomalie. Rejetez une remontée : la vente est mise à l'écart. Corrigez-la ensuite : elle revient, avec la trace de l'ancienne valeur.
 
-Changez de profil avec le bouton qui porte votre nom, en haut à droite.
+10. **Paramétrage maîtrisé** (écran F6) : avec Meryem Saadi, modifiez une règle. Le changement est proposé, essayé à blanc avec son impact, validé par Rachid Alaoui, puis déployé. Il s'annule en un geste.
+11. **Campagne** (écran E1) : avec Youssef Mansouri, créez une campagne, posez son plan de préparation, demandez l'aperçu personnalisé. Rachid Alaoui approuve le message, puis la lance. Enregistrez une réponse : une tâche de suivi est créée.
+12. **Relances de créances** (E1, onglet Relances) : avec Rachid Alaoui, lancez un scénario. Saisissez un engagement de paiement : la facture n'est plus relancée.
+13. **Revue de performance** (A2, onglet Revues et recommandations) : avec Salma Idrissi, retenez une recommandation calculée, générez la synthèse, suivez un engagement, mesurez l'effet d'une action.
+14. **Portail** : avec Imane Lahlou, écrivez à l'Office par la messagerie, consultez « Mes résultats » face à l'objectif. Avec Hind Raji (écran F1), limitez son accès à un point de vente, en lecture seule.
+15. **Mon compte** (écran F7) : activez le double facteur avec une application d'authentification, réglez vos notifications, déléguez vos validations. L'administrateur y mène la revue des habilitations.
+
+Changez de profil avec le bouton qui porte votre nom, en haut à droite. Les changements faits par un collègue apparaissent d'eux-mêmes en moins d'une minute.
 
 ## Limites
 
 - En mode démonstration, aucun mot de passe : on choisit un profil, et le serveur n'accepte que les connexions de cet ordinateur. Le mode sécurisé ajoute les mots de passe, mais le serveur parle HTTP : pour l'ouvrir au réseau, placez-le derrière un frontal HTTPS. Dans tous les cas, n'y mettez pas de données réelles.
-- Pas de double authentification ni de raccordement à un annuaire d'entreprise.
+- Double facteur (code à six chiffres d'une application d'authentification) disponible dans « Mon compte » ; il est demandé à la connexion en mode sécurisé. Pas de raccordement à un annuaire d'entreprise.
+- Les notifications par e-mail et SMS, la signature électronique, la boîte de messagerie partagée et le coffre documentaire sont simulés.
+- Le détail des ventes par article et le profil par jour de la semaine sont simulés : COSMOS ne remonte ici que des ventes mensuelles par famille.
 - L'ERP, COSMOS et les e-mails sont simulés. Aucun message ne part.
 - Les plans d'aérogare sont schématiques.
 - Les synthèses et brouillons sont assemblés par règles, sans intelligence artificielle.
@@ -44,6 +53,7 @@ Changez de profil avec le bouton qui porte votre nom, en haut à droite.
 - `serveur.py` : serveur, droits, règles métier, interfaces simulées, export Excel
 - `securite.py` : mots de passe, sessions, verrouillage, en-têtes de sécurité
 - `pilotage.py` : calculs du pilotage des concessions (minimum garanti, échéancier, qualité des ventes, plan d'audit, prévisions)
+- `extensions.py`, `actions_v3*.py`, `calculs.py`, `semis_v3.py` : version 3 (relation, développement, exploitation, marketing et performance, portail et sécurité)
 - `tests/` : tests automatisés, à lancer par `python3 -m unittest discover -s tests`
 - `BACKLOG.md` : ce qui reste à faire ; `CLAUDE.md` : repères pour reprendre le projet avec Claude Code
 - `donnees.py` : jeu de données fictif, calé sur la date du jour
