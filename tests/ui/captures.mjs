@@ -2,7 +2,9 @@
 // Usage : node captures.mjs <url> <dossier> [ecran,ecran…]   (nécessite playwright et Chrome)
 import { chromium } from 'playwright';
 const [url = 'http://localhost:8090', out = '/tmp/shots', seul] = process.argv.slice(2);
-const ECRANS = ['accueil', 'pilotage/echeances', 'pilotage/minimum', 'pilotage/reperes', 'pilotage/qualite', 'pilotage/audit', 'pilotage/previsions', 'pilotage/pratiques', 'performance', 'objectifs', 'rapports', 'comptes', 'contacts', 'activites', 'reclamations', 'leads', 'opps', 'offres', 'espaces', 'consultations', 'conventions', 'declarations', 'controles', 'penalites', 'campagnes', 'evenements', 'portail-gestion', 'terrain', 'interfaces', 'administration', 'administration/habilitations', 'couverture'];
+const ECRANS = ['accueil', 'pilotage/echeances', 'pilotage/minimum', 'pilotage/reperes', 'pilotage/qualite', 'pilotage/audit', 'pilotage/previsions', 'pilotage/pratiques', 'performance', 'objectifs', 'rapports', 'comptes', 'contacts', 'activites', 'reclamations', 'leads', 'opps', 'offres', 'espaces', 'consultations', 'conventions', 'declarations', 'controles', 'penalites', 'campagnes', 'evenements', 'portail-gestion', 'terrain', 'interfaces', 'administration', 'administration/habilitations', 'couverture',
+  // version 3
+  'comptes/C001/organisation', 'comptes/C001/echanges', 'comptes/C001/engagement', 'comptes/C001/actualite', 'comptes/C015/organisation', 'contacts/P001', 'activites/A001', 'opps/O001', 'leads/L001', 'portefeuille', 'portefeuille/risques', 'portefeuille/engagement', 'portefeuille/affectation', 'portefeuille/strategiques', 'portefeuille/relances', 'messagerie', 'messagerie/ML-001', 'qualite', 'qualite/doublons', 'qualite/regles', 'parametrage', 'parametrage/champs', 'parametrage/regles', 'parametrage/automatismes', 'parametrage/automatismes/AU2', 'parametrage/changements', 'parametrage/changements/CH-001', 'parametrage/conservation'];
 const liste = seul ? seul.split(',') : ECRANS;
 const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 let ko = 0;
@@ -12,7 +14,7 @@ for (const [nom, vp] of [['bureau', { width: 1440, height: 900 }], ['mobile', { 
   await p.goto(url); await p.waitForSelector('.profils'); if (nom === 'bureau') await p.screenshot({ path: `${out}/${nom}-00-profils.png` });
   await p.click('[data-id=u6]'); await p.waitForSelector('.nav');
   for (const [i, r] of liste.entries()) {
-    await p.goto(`${url}/#/${r}`); await p.waitForTimeout(r.startsWith('pilotage') ? 700 : 350);
+    await p.goto(`${url}/#/${r}`); await p.waitForTimeout(/^(pilotage|portefeuille|qualite|parametrage)/.test(r) ? 700 : 350);
     const pb = await p.evaluate(() => ({ note: document.querySelector('main .note.r')?.textContent || '', deborde: document.documentElement.scrollWidth - innerWidth, vide: !document.querySelector('main')?.textContent.trim() }));
     if (pb.note.includes('pas pu s’afficher') || pb.vide) { ko++; console.log(`KO ${nom} ${r} : ${pb.note || 'écran vide'}`) }
     if (pb.deborde > 4) { ko++; console.log(`KO ${nom} ${r} : la page déborde de ${pb.deborde}px en largeur`) }

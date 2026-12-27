@@ -1,5 +1,9 @@
 // Noyau : état, échanges avec le serveur, formats, composants d'interface.
 export const S = { moi: null, role: null, d: {} };
+// Points d'accroche de la version 3 : onglets de la fiche compte, blocs ajoutés aux fiches, écrans supplémentaires.
+export const EXT = { ongletsCompte: l => l, compte: {}, apres: (r, p, h) => h, contactsDe: null };
+export const cf = k => (S.d.config || []).find(c => c.id === k)?.v;
+export const lst = (k, def = []) => cf('listes')?.[k] || def;
 export const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const L = (t, f) => f ? (S.d[t] || []).filter(f) : (S.d[t] || []);
 export const by = (t, i) => i ? L(t).find(r => r.id === i) : undefined;
@@ -34,6 +38,8 @@ export const get = u => req('GET', u);
 export const post = (u, c) => req('POST', u, c);
 function fusion(r) { for (const [t, l] of Object.entries(r.change || {})) { const a = (S.d[t] ??= []); for (const x of l) { const i = a.findIndex(y => y.id === x.id); i < 0 ? a.push(x) : a[i] = x } } S.v = (S.v || 0) + 1; return r.res }
 export const faire = async (a, c = {}) => { const r = fusion(await req('POST', '/api/action/' + a, c)); if (r?.avertissement) toast(r.avertissement, 'r'); return r };
+// Appel d'une action de lecture ou de simulation : le résultat seul, sans redessiner l'écran.
+export const lire = async (a, c = {}) => (await req('POST', '/api/action/' + a, c)).res;
 export const creer = async (t, c) => fusion(await req('POST', '/api/rec/' + t, c));
 export const modifier = async (t, i, c) => fusion(await req('PATCH', `/api/rec/${t}/${i}`, c));
 export async function charger() { const r = await get('/api/etat'); S.moi = r.moi; S.role = r.role; S.d = r.data; S.mode = r.mode; S.doitChanger = !!r.doitChanger; S.v = (S.v || 0) + 1 }
@@ -55,7 +61,7 @@ export const fil = (l, v = 'Aucun événement.') => l.length ? `<ul class="fil">
 
 // ---- listes triables, filtrables, exportables ----
 const LS = {}, DEF = {}; const texte = h => { const d = document.createElement('div'); d.innerHTML = String(h ?? '').replace(/<small>/g, ' <small>'); return d.textContent.trim() };
-const lireVues = id => { try { return JSON.parse(localStorage.getItem('vues-' + S.moi.id + id) || '[]') } catch { return [] } };
+const lireVues = id => L('vues', v => v.liste === id).map(v => ({ nom: v.nom + (v.user !== S.moi.id ? ' (partagée par ' + nom('users', v.user) + ')' : v.partage ? ' (partagée)' : ''), s: v.etat }));
 export function liste(def) {
   const s = LS[def.id] ??= { q: '', f: {}, tri: def.tri || null, p: 0 }; DEF[def.id] = def; const P = def.taille || 25; let r = def.rows;
   for (const f of def.filtres || []) if (s.f[f.k]) r = r.filter(x => String(f.v ? f.v(x) : x[f.k]) === s.f[f.k]);
@@ -71,7 +77,7 @@ function redess(id, foc) { const el = document.querySelector(`[data-liste="${id}
 document.addEventListener('input', ev => { const t = ev.target; if (t.dataset.lq) { LS[t.dataset.lq].q = t.value; LS[t.dataset.lq].p = 0; redess(t.dataset.lq, 1) } });
 document.addEventListener('change', ev => {
   const t = ev.target; if (t.dataset.lf) { const s = LS[t.dataset.id]; s.f[t.dataset.lf] = t.value; s.p = 0; redess(t.dataset.id) }
-  if (t.dataset.lvue) { const id = t.dataset.lvue, v = lireVues(id); if (t.value === '+') { t.value = ''; form({ titre: 'Enregistrer cette vue', champs: [{ k: 'nom', l: 'Nom de la vue', req: 1, lg: 1 }], ok: x => { try { localStorage.setItem('vues-' + S.moi.id + id, JSON.stringify([...v, { nom: x.nom, s: LS[id] }])) } catch { } redess(id); toast('Vue enregistrée') } }) } else if (t.value !== '') { LS[id] = structuredClone(v[+t.value].s); redess(id) } }
+  if (t.dataset.lvue) { const id = t.dataset.lvue, v = lireVues(id); if (t.value === '+') { t.value = ''; form({ titre: 'Enregistrer cette vue', champs: [{ k: 'nom', l: 'Nom de la vue', req: 1, lg: 1 }, ...(peut('activites', 'm') ? [{ k: 'partage', l: 'Partager cette vue avec les équipes internes', type: 'case' }] : [])], ok: async x => { await faire('enregistrer_vue', { liste: id, nom: x.nom, etat: LS[id], partage: !!x.partage }); toast('Vue enregistrée') } }) } else if (t.value !== '') { LS[id] = structuredClone(v[+t.value].s); redess(id) } }
 });
 export async function exporter(titre, lignes) { const r = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titre, lignes }) }); if (!r.ok) return toast((await r.json()).erreur, 'r'); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = titre.replace(/[^\p{L}\d ]/gu, ' ').trim() + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); toast('Export Excel prêt') }
 
