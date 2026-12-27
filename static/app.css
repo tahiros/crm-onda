@@ -72,3 +72,8 @@ svg{display:block;max-width:100%}svg text{font:12px Inter;fill:var(--encre2)}.le
 
 .tel iframe{background:var(--fond)}
 th.num{white-space:normal;min-width:74px}
+
+/* v2 : connexion et accès */
+.porte>div{max-width:440px}.porte .marque{display:flex;gap:12px;align-items:center;margin-bottom:38px;color:#fff;padding:0}.porte .marque i{display:grid;place-items:center;width:38px;height:38px;background:var(--jaune);color:var(--panneau);font:700 20px B612;font-style:normal;border-radius:4px}.porte .marque small{display:block;color:#aeb7c0}
+.login{display:grid;gap:14px}.login label span{display:block;margin-bottom:5px;color:#cfd5db;font-weight:500}.login input{width:100%;padding:11px 12px;font-size:16px;border-radius:4px;border:1px solid #5a636c;background:#fff;color:#14181c}.login .b{min-height:44px;font-size:16px}.login .erreur{color:#ffb3ac;margin:0}
+code.mdp{font:700 18px B612,monospace;background:#fff6d6;padding:6px 10px;border-radius:4px;letter-spacing:.04em;user-select:all;display:inline-block}

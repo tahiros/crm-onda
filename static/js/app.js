@@ -1,4 +1,4 @@
-import { S, A, L, e, charger, get, post, toast, surRendu, by, peut, faire, dh, btn, mnt, form, creer, fermer } from './noyau.js';
+import { S, A, L, e, charger, get, post, toast, surRendu, by, peut, faire, dh, btn, mnt, form, creer, fermer, tab, dl, pill, montrerMdp } from './noyau.js';
 import relation from './relation.js'; import dev from './developpement.js'; import expl from './exploitation.js'; import analyse from './analyse.js'; import plate from './plateforme.js'; import { PORTAIL, portail } from './portail.js';
 const R = { ...relation, ...dev, ...expl, ...analyse, ...plate };
 export const NAV = [['Pilotage', [['A1', 'accueil', 'Accueil'], ['A2', 'performance', 'Performance des ventes', 'performance'], ['A3', 'objectifs', 'Objectifs et prévisions', 'ventes'], ['A4', 'rapports', 'Rapports', 'activites']]],
@@ -24,7 +24,13 @@ function dessiner() {
 }
 surRendu(dessiner); addEventListener('hashchange', () => { fermer(); S.moi && dessiner() });
 Object.assign(A, {
-  menu: () => document.querySelector('.cadre').classList.toggle('ouvert'), profil: () => choix(),
+  menu: () => document.querySelector('.cadre').classList.toggle('ouvert'), profil: () => monAcces(),
+  'changer-profil': () => choix(), deconnexion: async () => { await post('/api/deconnexion', {}); S.moi = null; location.hash = ''; location.reload() },
+  'mdp-changer': () => form({ titre: 'Changer mon mot de passe', intro: `<p class="doux">Au moins ${S.lmin || 12} caractères, en mélangeant trois types : minuscules, majuscules, chiffres, symboles. Vos autres sessions seront fermées.</p>`, champs: CH_MDP, bouton: 'Changer le mot de passe', ok: async v => { if (v.nouveau !== v.confirme) throw new Error('Les deux saisies du nouveau mot de passe diffèrent.'); await post('/api/motdepasse', v); toast('Mot de passe changé') } }),
+  'ses-fermer': async d => { const r = await post('/api/sessions/revoquer', d.id ? { id: +d.id } : {}); toast(r.fermees ? `${r.fermees} session(s) fermée(s)` : 'Aucune autre session ouverte'); fermer(); monAcces() },
+  'u-ses': async d => { const u = by('users', d.id), l = await get('/api/sessions?user=' + encodeURIComponent(d.id)); const { dialogue } = await import('./noyau.js'); dialogue('Sessions de ' + u.nom, (l.length ? tabSes(l) : '<p>Aucune session ouverte.</p>') + '<p class="doux" style="margin-top:10px">En cas de perte ou de vol d’un terminal, fermez toutes les sessions : la personne devra se reconnecter.</p>', l.length ? btn('Fermer toutes ses sessions', 'u-rev', { id: d.id }, 'p') : '') },
+  'u-rev': async d => { const r = await faire('revoquer_sessions', { id: d.id, motif: 'Fermeture par l’administrateur' }); fermer(); toast(`${r.fermees} session(s) fermée(s)`) },
+  'u-mdp': d => confirmerMdp(d.id),
   notifs: () => { const l = [...L('notifications')].sort((a, b) => b.date.localeCompare(a.date)); import('./noyau.js').then(n => n.dialogue('Notifications', l.length ? `<ul class="li">${l.slice(0, 40).map(x => `<li><div><a href="${x.lien || '#/'}">${e(x.texte)}</a><small>${dh(x.date)}</small></div>${x.lu ? '' : '<span class="pill a">Nouveau</span>'}</li>`).join('')}</ul>` : '<p>Aucune notification.</p>', notes().length ? btn('Tout marquer comme lu', 'lues', {}, 'p') : '')) },
   lues: async () => { await faire('lire_notifications'); fermer() },
   entrer: async d => { await post('/api/connexion', { id: d.id }); location.hash = d.ext ? '#/portail/accueil' : '#/accueil'; location.reload() }
@@ -36,10 +42,29 @@ document.addEventListener('input', ev => {
   L('documents').forEach(x => x.nom.toLowerCase().includes(q) && o.push(['/fichier/' + x.id, x.nom, 'Document'])); b.hidden = false; b.innerHTML = o.length ? o.map(x => `<a href="${x[0]}"><strong>${e(x[1])}</strong><span>${x[2]}</span></a>`).join('') : '<p class="vide">Aucun résultat pour cette recherche.</p>'
 });
 document.addEventListener('focusout', ev => { if (ev.target.closest?.('.rech')) setTimeout(() => { const r = document.querySelector('.res'); if (r && !document.activeElement.closest('.rech')) r.hidden = true }, 180) });
+const CH_MDP = [{ k: 'ancien', l: 'Mot de passe actuel', type: 'password', req: 1, lg: 1 }, { k: 'nouveau', l: 'Nouveau mot de passe', type: 'password', req: 1 }, { k: 'confirme', l: 'Confirmation', type: 'password', req: 1 }];
+const tabSes = l => tab([['Appareil', x => `<strong>${e(x.appareil)}</strong>${x.courante ? ' ' + pill('Cette session', 'v') : ''}<small>${e(x.ip)}</small>`], ['Ouverte', x => dh(x.ouverte)], ['Dernière activité', x => dh(x.vue)], ['', x => x.courante || x.fige ? '' : btn('Fermer', 'ses-fermer', { id: x.id }, 's')]], l);
+async function monAcces() {
+  const l = await get('/api/sessions'), sec = S.mode === 'securise', { dialogue } = await import('./noyau.js');
+  dialogue('Mon accès', dl([['Nom', e(S.moi.nom)], ['Profil', e(S.role.nom)], sec && ['Identifiant', e(S.moi.email)], ['Mode', sec ? 'Sécurisé : identifiant et mot de passe' : 'Démonstration : choix d’un profil, sans mot de passe']]) + `<h3 style="margin:16px 0 6px">Sessions ouvertes</h3>` + tabSes(l) + '<p class="doux" style="margin-top:8px">Une session se ferme seule après une période sans activité. Fermez celles que vous ne reconnaissez pas.</p>',
+    (l.length > 1 ? btn('Fermer les autres sessions', 'ses-fermer', {}, '') : '') + (sec ? btn('Changer mon mot de passe', 'mdp-changer', {}, '') : btn('Changer de profil', 'changer-profil', {}, '')) + btn('Se déconnecter', 'deconnexion', {}, 'p'), 'l')
+}
+function confirmerMdp(id) { const u = by('users', id); form({ titre: 'Remettre un mot de passe provisoire', intro: `<p>Un nouveau mot de passe provisoire sera créé pour <strong>${e(u.nom)}</strong>. Ses sessions ouvertes seront fermées, et le mot de passe devra être changé à la première connexion.</p>`, champs: [], bouton: 'Créer le mot de passe', ok: async () => { montrerMdp(await faire('reinit_mot_de_passe', { id })) } }) }
+function page(titre, intro, corps) { fermer(); app.innerHTML = `<div class="choix porte"><div><div class="marque"><i>C</i><div>CRM commercial<small>Aéroports du Maroc</small></div></div><h1>${titre}</h1><p>${intro}</p>${corps}</div></div>` }
+function soumettre(f, action) { const er = f.querySelector('.erreur'); f.onsubmit = async ev => { ev.preventDefault(); const b = f.querySelector('button[type=submit]'); b.disabled = true; er.hidden = true; try { await action(Object.fromEntries(new FormData(f))) } catch (x) { er.textContent = x.message; er.hidden = false; b.disabled = false } } }
+function connexion() {
+  page('Connexion', 'Entrez avec votre identifiant professionnel. Après cinq essais infructueux, l’accès est suspendu quinze minutes.', `<form class="login" novalidate><label><span>Identifiant (e-mail)</span><input name="email" type="email" autocomplete="username" required autofocus></label><label><span>Mot de passe</span><input name="motdepasse" type="password" autocomplete="current-password" required></label><p class="erreur" role="alert" hidden></p><button type="submit" class="b p">Se connecter</button></form>`);
+  soumettre(app.querySelector('form'), async v => { await post('/api/connexion', v); location.hash = ''; location.reload() })
+}
+function premierMdp() {
+  page('Choisissez votre mot de passe', `Votre mot de passe actuel est provisoire. Choisissez-en un de ${S.lmin || 12} caractères au moins, en mélangeant trois types : minuscules, majuscules, chiffres, symboles.`, `<form class="login" novalidate><label><span>Mot de passe provisoire</span><input name="ancien" type="password" autocomplete="current-password" required autofocus></label><label><span>Nouveau mot de passe</span><input name="nouveau" type="password" autocomplete="new-password" required></label><label><span>Confirmation</span><input name="confirme" type="password" autocomplete="new-password" required></label><p class="erreur" role="alert" hidden></p><button type="submit" class="b p">Enregistrer et entrer</button> <button type="button" class="b" data-a="deconnexion">Se déconnecter</button></form>`);
+  soumettre(app.querySelector('form'), async v => { if (v.nouveau !== v.confirme) throw new Error('Les deux saisies du nouveau mot de passe diffèrent.'); await post('/api/motdepasse', v); location.reload() })
+}
+async function porte() { const m = await get('/api/mode'); S.mode = m.mode; S.lmin = m.longueurMin; m.mode === 'securise' ? connexion() : choix() }
 async function choix() {
   fermer(); const P = await get('/api/profils'), roles = { admin: 'Paramétrage, habilitations, supervision des interfaces', directeur: 'Valide les offres, les conventions et les objectifs', expert: 'Gère les comptes, les affaires et les conventions', portail: 'Traite les déclarations de CA et les accès externes', marketing: 'Segments, campagnes et événements', consultation: 'Lecture seule', concessionnaire: 'Déclare son CA, consulte ses factures, dépose ses demandes' };
   const lig = (u, g) => `<button data-a="entrer" data-id="${u.id}" ${u.role === 'concessionnaire' ? 'data-ext="1"' : ''}><b>${g}</b><strong>${e(u.nom)}</strong><span>${e(u.fonction)}. ${roles[u.role]}.</span><span aria-hidden="true">Ouvrir</span></button>`;
   const i = P.filter(u => u.role !== 'concessionnaire'), x = P.filter(u => u.role === 'concessionnaire');
   app.innerHTML = `<div class="choix"><div><h1>Par quelle porte entrez-vous ?</h1><p>Chaque profil ouvre une vue différente du CRM, avec ses propres droits. Cette maquette ne demande pas de mot de passe : toutes les données sont fictives et restent sur cet ordinateur.</p><h2>Équipes internes</h2><div class="profils">${i.map((u, k) => lig(u, k + 1)).join('')}</div><h2>Portail concessionnaires</h2><div class="profils">${x.map((u, k) => lig(u, 'P' + (k + 1))).join('')}</div></div></div>`
 }
-(async () => { try { await charger(); if (S.moi.compte && !location.hash.startsWith('#/portail')) location.hash = '#/portail/accueil'; dessiner() } catch (x) { if (x.code === 401) choix(); else app.innerHTML = `<p class="charge">${e(x.message)}</p>` } })();
+(async () => { try { await charger(); if (S.doitChanger) return premierMdp(); if (S.moi.compte && !location.hash.startsWith('#/portail')) location.hash = '#/portail/accueil'; dessiner() } catch (x) { if (x.code === 401) porte(); else app.innerHTML = `<p class="charge">${e(x.message)}</p>` } })();

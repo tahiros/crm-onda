@@ -5,12 +5,16 @@ import base64, copy, http.server, io, json, os, re, secrets, socketserver, sqlit
 from datetime import date, datetime, timedelta
 from html import escape
 from urllib.parse import urlparse, unquote
-import donnees
+import donnees, securite
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('CRM_DATA') or os.path.join(ICI, 'data'); FICH = os.path.join(DATA, 'fichiers')
 PORT = int(os.environ.get('PORT', 8080)); VERROU = threading.RLock()
 os.makedirs(FICH, exist_ok=True)
+securite.MODE = 'securise' if (os.environ.get('CRM_MODE', '').lower().startswith('sec') or '--securise' in sys.argv) else 'demo'
+HOTES = {'localhost', '127.0.0.1'} | {h.strip().lower() for h in os.environ.get('CRM_HOTES', '').split(',') if h.strip()}
+ECOUTE = os.environ.get('CRM_ECOUTE', '127.0.0.1'); HTTPS = os.environ.get('CRM_HTTPS') == '1'
+DEBIT_PUBLIC = securite.Debit(10, 3600); DEBIT_CONNEXION = securite.Debit(30, 600)
 BD = sqlite3.connect(os.path.join(DATA, 'crm.db'), check_same_thread=False); BD.isolation_level = None
 
 # ---- Habilitations : l lire, c créer, m modifier, v valider ----
@@ -45,7 +49,7 @@ def dans(n): return (date.today() + timedelta(days=n)).isoformat()
 def init(force=False):
     BD.execute('CREATE TABLE IF NOT EXISTS rec(type TEXT,id TEXT,json TEXT,PRIMARY KEY(type,id))')
     BD.execute('CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,ts TEXT,user TEXT,type TEXT,rid TEXT,op TEXT,detail TEXT)')
-    BD.execute('CREATE TABLE IF NOT EXISTS session(tok TEXT PRIMARY KEY,user TEXT)')
+    securite.init(BD)
     if force or not BD.execute('SELECT 1 FROM rec LIMIT 1').fetchone():
         BD.execute('BEGIN'); BD.execute('DELETE FROM rec'); BD.execute('DELETE FROM audit')
         for t, l in donnees.generer(ROLES).items(): BD.executemany('INSERT INTO rec VALUES(?,?,?)', [(t, r['id'], json.dumps(r, ensure_ascii=False)) for r in l])
@@ -53,7 +57,7 @@ def init(force=False):
 
 class Ctx:
     """Une requête = une transaction : lecture, écriture tracée, liste des enregistrements modifiés."""
-    def __init__(s, user): s.user = user; s.change = {}; s.role = s.get('roles', user['role']) if user else None; s.ext = bool(user and user.get('compte'))
+    def __init__(s, user): s.user = user; s.change = {}; s.sid = None; s.role = s.get('roles', user['role']) if user else None; s.ext = bool(user and user.get('compte'))
     def get(s, t, i, oblig=True):
         r = BD.execute('SELECT json FROM rec WHERE type=? AND id=?', (t, i)).fetchone()
         if not r and oblig: raise Erreur('Enregistrement introuvable', 404)
@@ -644,10 +648,13 @@ def acces_externe(x, d):
     if d.get('id'):
         u = x.get('users', d['id'])
         if not u.get('compte'): raise Erreur('Utilisateur interne.', 403)
-        u['actif'] = bool(d['actif']); x.ecrit('users', u); BD.execute('DELETE FROM session WHERE user=?', (u['id'],))
+        u['actif'] = bool(d['actif']); x.ecrit('users', u); securite.revoquer(BD, u['id'])
     else:
         if not d.get('nom'): raise Erreur('Indiquez le nom.')
-        c = x.get('comptes', d['compte']); x.ecrit('users', {'id': x.nid('x'), 'nom': d['nom'][:80], 'role': 'concessionnaire', 'fonction': c['nom'], 'compte': c['id'], 'actif': True, 'email': (d.get('email') or '')[:120]})
+        c = x.get('comptes', d['compte']); n = x.ecrit('users', {'id': x.nid('x'), 'nom': d['nom'][:80], 'role': 'concessionnaire', 'fonction': c['nom'], 'compte': c['id'], 'actif': True, 'email': (d.get('email') or '').strip().lower()[:120]})
+        if securite.MODE == 'securise':
+            if not n['email'] or any(v['id'] != n['id'] and (v.get('email') or '').lower() == n['email'] for v in x.liste('users')): raise Erreur('Indiquez une adresse e-mail qui n’est pas déjà utilisée : elle sert d’identifiant.')
+            return {'motDePasseProvisoire': securite.provisionner(BD, [n])[n['id']], 'identifiant': n['email']}
 
 # --- automatisation, interfaces, administration ---
 @action
@@ -722,11 +729,26 @@ def role_utilisateur(x, d):
     if u['id'] == x.user['id']: raise Erreur('Vous ne pouvez pas changer votre propre rôle.', 403)
     u['role'] = d['role']; x.ecrit('users', u)
 @action
+def reinit_mot_de_passe(x, d):
+    """L'administrateur remet un mot de passe provisoire, à changer à la première connexion. Toutes les sessions de l'utilisateur sont fermées."""
+    interne(x); u = x.get('users', d['id']); x.exige('declarations' if u.get('compte') else 'administration', 'v')  # accès externes : gestionnaire du portail
+    if securite.MODE != 'securise': raise Erreur('Les mots de passe ne sont gérés qu’en mode sécurisé.')
+    if u['id'] == x.user['id']: raise Erreur('Changez votre propre mot de passe depuis « Mon accès ».', 403)
+    mdp = securite.temporaire(); securite.definir(BD, u['id'], mdp, True); n = securite.revoquer(BD, u['id'])
+    x.journal('users', u['id'], 'Mot de passe réinitialisé', {'sessions fermées': n}); return {'motDePasseProvisoire': mdp, 'identifiant': u.get('email')}
+@action
+def revoquer_sessions(x, d):
+    """Perte ou vol d'un terminal : l'administrateur ferme toutes les sessions d'un utilisateur."""
+    interne(x); x.exige('administration', 'v'); u = x.get('users', d['id']); n = securite.revoquer(BD, u['id'], sauf=x.sid if u['id'] == x.user['id'] else None)
+    x.journal('users', u['id'], 'Sessions révoquées', {'nombre': n, 'motif': str(d.get('motif') or '')[:120]}); return {'fermees': n}
+@action
 def lire_notifications(x, d):
     for n in x.liste('notifications', lambda n: n['pour'] in (x.user['id'], x.user['role']) and not n['lu'] and (not d.get('id') or n['id'] == d['id'])): n['lu'] = True; x.ecrit('notifications', n)
 @action
 def reinitialiser(x, d):
-    interne(x); x.exige('administration', 'v'); BD.execute('COMMIT'); init(True); BD.execute('BEGIN'); lancer_regles(Ctx(None)); return {'recharger': True}
+    interne(x); x.exige('administration', 'v')
+    if securite.MODE == 'securise': raise Erreur('La remise à zéro des données est réservée au mode démonstration.', 403)
+    BD.execute('COMMIT'); init(True); BD.execute('BEGIN'); lancer_regles(Ctx(None)); return {'recharger': True}
 @action
 def fichier(x, d):
     if x.ext: d['compte'] = x.user['compte']; d['partage'] = True
@@ -794,19 +816,24 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
     def rep(s, code, corps, mime='application/json; charset=utf-8', **h):
         b = corps if isinstance(corps, bytes) else json.dumps(corps, ensure_ascii=False).encode()
-        s.send_response(code); s.send_header('Content-Type', mime); s.send_header('Content-Length', str(len(b))); s.send_header('Cache-Control', 'no-store'); s.send_header('X-Content-Type-Options', 'nosniff')
+        s.send_response(code); s.send_header('Content-Type', mime); s.send_header('Content-Length', str(len(b))); s.send_header('Cache-Control', 'no-store')
+        for k, v in securite.ENTETES.items(): s.send_header(k, v)
         for k, v in h.items(): s.send_header(k.replace('_', '-'), v)
         s.end_headers(); s.wfile.write(b)
+    def jeton(s): m = re.search(r'crm_session=([\w-]+)', s.headers.get('Cookie', '')); return m and m[1]
+    def cookie(s, t, duree=securite.DUREE_MAX):
+        return f'crm_session={t}; Path=/; HttpOnly; SameSite=Strict; Max-Age={duree}' + ('; Secure' if HTTPS or s.headers.get('X-Forwarded-Proto') == 'https' else '')
     def user(s):
-        m = re.search(r'crm_session=([\w-]+)', s.headers.get('Cookie', ''))
-        r = m and BD.execute('SELECT user FROM session WHERE tok=?', (m[1],)).fetchone()
+        r = securite.session(BD, s.jeton()); s._sid = r[1] if r else None
         u = r and BD.execute("SELECT json FROM rec WHERE type='users' AND id=?", (r[0],)).fetchone()
         u = json.loads(u[0]) if u else None; return u if u and u['actif'] else None
-    def local(s): return (s.headers.get('Host') or '').split(':')[0] in ('localhost', '127.0.0.1')
+    def local(s): return (s.headers.get('Host') or '').split(':')[0].lower() in HOTES
     def do_GET(s):
-        if not s.local(): return s.rep(403, {'erreur': 'Accès local uniquement'})
+        if not s.local(): return s.rep(403, {'erreur': 'Hôte non autorisé'})
         p = unquote(urlparse(s.path).path)
         with VERROU:
+            if p == '/api/mode': return s.rep(200, {'mode': securite.MODE, 'longueurMin': securite.LONGUEUR_MIN})
+            if p == '/api/profils' and securite.MODE == 'securise': return s.rep(403, {'erreur': 'Connectez-vous avec votre identifiant.'})
             if p == '/api/profils': return s.rep(200, [dict(id=u['id'], nom=u['nom'], fonction=u['fonction'], role=u['role']) for u in Ctx(None).liste('users') if u['actif']])
             if p.startswith('/api/public/pdv/'):
                 q = Ctx(None).get('pdvs', p.split('/')[-1], False)
@@ -814,8 +841,14 @@ class H(http.server.BaseHTTPRequestHandler):
             if p.startswith('/api/') or p.startswith('/fichier/'):
                 u = s.user()
                 if not u: return s.rep(401, {'erreur': 'Choisissez un profil.'})
-                x = Ctx(u)
-                if p == '/api/etat': return s.rep(200, {'moi': u, 'role': x.role, 'data': etat(x)})
+                x = Ctx(u); x.sid = s._sid
+                if securite.MODE == 'securise' and securite.doit_changer(BD, u['id']):
+                    return s.rep(200, {'moi': u, 'role': x.role, 'data': {}, 'mode': securite.MODE, 'doitChanger': True}) if p == '/api/etat' else s.rep(403, {'erreur': 'Changez d’abord votre mot de passe.'})
+                if p == '/api/etat': return s.rep(200, {'moi': u, 'role': x.role, 'data': etat(x), 'mode': securite.MODE})
+                if p == '/api/sessions':
+                    q = dict(k.split('=', 1) for k in urlparse(s.path).query.split('&') if '=' in k).get('user')
+                    if q and q != u['id'] and not (x.peut('administration', 'v') and not x.ext): return s.rep(403, {'erreur': 'Accès refusé'})
+                    return s.rep(200, securite.lister(BD, q or u['id'], s._sid))
                 if p == '/api/journal':
                     if not x.peut('administration', 'l'): return s.rep(403, {'erreur': 'Accès refusé'})
                     return s.rep(200, [dict(zip(('id', 'ts', 'user', 'type', 'rid', 'op', 'detail'), r)) for r in BD.execute('SELECT * FROM audit ORDER BY id DESC LIMIT 1500')])
@@ -839,20 +872,45 @@ class H(http.server.BaseHTTPRequestHandler):
         n = int(s.headers.get('Content-Length') or 0)
         if n > 14_000_000: s.close_connection = True; return s.rep(413, {'erreur': 'Envoi trop volumineux.'})
         corps = s.rfile.read(n)
-        if not s.local() or 'json' not in (s.headers.get('Content-Type') or ''): return s.rep(403, {'erreur': 'Requête refusée'})
+        if not s.local() or 'json' not in (s.headers.get('Content-Type') or '') or not securite.meme_origine(s.headers.get('Origin'), s.headers.get('Host')): return s.rep(403, {'erreur': 'Requête refusée'})
         p = unquote(urlparse(s.path).path).strip('/').split('/')
         with VERROU:
             try:
                 d = json.loads(corps or b'{}')
+                ip = s.client_address[0]; agent = s.headers.get('User-Agent') or ''
                 if p[:2] == ['api', 'connexion']:
-                    u = Ctx(None).get('users', d['id'])
-                    if not u['actif']: raise Erreur('Cet accès est suspendu.', 403)
-                    t = secrets.token_urlsafe(24); BD.execute('INSERT INTO session VALUES(?,?)', (t, u['id'])); Ctx(u).journal('users', u['id'], 'Connexion', {}); return s.rep(200, {'ok': 1}, Set_Cookie=f'crm_session={t}; Path=/; HttpOnly; SameSite=Strict')
+                    if securite.MODE == 'securise':
+                        if not DEBIT_CONNEXION.passe(ip): raise Erreur('Trop de tentatives. Réessayez plus tard.', 429)
+                        ident = str(d.get('email') or '').strip().lower()
+                        u = next((v for v in Ctx(None).liste('users') if ident and (v.get('email') or '').lower() == ident), None)
+                        try: securite.verifier(BD, u['id'] if u and u['actif'] else None, str(d.get('motdepasse') or ''))
+                        except securite.Refus as r:
+                            Ctx(None).journal('users', u['id'] if u else ident[:80], 'Échec de connexion', {'ip': ip, 'appareil': securite.appareil(agent)}); raise Erreur(str(r), r.code)
+                    else:
+                        u = Ctx(None).get('users', d['id'])
+                        if not u['actif']: raise Erreur('Cet accès est suspendu.', 403)
+                    t = securite.ouvrir(BD, u['id'], agent, ip); Ctx(u).journal('users', u['id'], 'Connexion', {'appareil': securite.appareil(agent)})
+                    return s.rep(200, {'ok': 1, 'doitChanger': securite.MODE == 'securise' and securite.doit_changer(BD, u['id'])}, Set_Cookie=s.cookie(t))
                 if p[:3] == ['api', 'public', 'reclamation']:
+                    if not DEBIT_PUBLIC.passe(ip): raise Erreur('Trop de demandes depuis cet appareil. Réessayez plus tard.', 429)
                     BD.execute('BEGIN'); r = creer_recla(Ctx(None), {k: d.get(k) for k in ('pdv', 'objet', 'description', 'nom', 'email', 'ticket')} | {'categorie': 'Qualité de service', 'priorite': 'Moyenne'}, 'QR passager', True); BD.execute('COMMIT'); return s.rep(200, {'ref': r['ref']})
                 u = s.user()
                 if not u: return s.rep(401, {'erreur': 'Choisissez un profil.'})
-                x = Ctx(u)
+                x = Ctx(u); x.sid = s._sid
+                if p == ['api', 'deconnexion']:
+                    securite.fermer(BD, s.jeton()); x.journal('users', u['id'], 'Déconnexion', {}); return s.rep(200, {'ok': 1}, Set_Cookie=s.cookie('', 0))
+                if p == ['api', 'motdepasse']:
+                    if securite.MODE != 'securise': raise Erreur('Les mots de passe ne sont gérés qu’en mode sécurisé.')
+                    try: securite.verifier(BD, u['id'], str(d.get('ancien') or ''))
+                    except securite.Refus as r: raise Erreur('Le mot de passe actuel est incorrect.' if r.code == 401 else str(r), 403 if r.code == 401 else r.code)
+                    nv = d.get('nouveau'); motif = securite.politique(nv, u.get('email'))
+                    if motif: raise Erreur(motif)
+                    if nv == d.get('ancien'): raise Erreur('Choisissez un mot de passe différent de l’actuel.')
+                    securite.definir(BD, u['id'], nv); n = securite.revoquer(BD, u['id'], sauf=s._sid); x.journal('users', u['id'], 'Mot de passe changé', {'autres sessions fermées': n}); return s.rep(200, {'ok': 1})
+                if p == ['api', 'sessions', 'revoquer']:
+                    n = securite.revoquer(BD, u['id'], sid=int(d['id'])) if d.get('id') else securite.revoquer(BD, u['id'], sauf=s._sid)
+                    x.journal('users', u['id'], 'Sessions révoquées', {'nombre': n}); return s.rep(200, {'ok': 1, 'fermees': n})
+                if securite.MODE == 'securise' and securite.doit_changer(BD, u['id']): raise Erreur('Changez d’abord votre mot de passe.', 403)
                 if p == ['api', 'export']:
                     if x.ext: raise Erreur('Export réservé aux équipes internes.', 403)
                     x.journal('export', d['titre'][:60], 'Export', {'lignes': [0, len(d['lignes']) - 1]}); return s.rep(200, xlsx(d['titre'], d['lignes']), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -879,12 +937,21 @@ Serveur.handle_error = _err
 
 if __name__ == '__main__':
     if sys.version_info < (3, 9): sys.exit('Python 3.9 ou plus récent est nécessaire.')
+    if securite.MODE == 'demo' and ECOUTE not in ('127.0.0.1', 'localhost'): sys.exit('Le mode démonstration n’écoute que sur cet ordinateur. Ajoutez --securise pour ouvrir l’accès au réseau.')
     init('--reset' in sys.argv); BD.execute('BEGIN'); lancer_regles(Ctx(None)); BD.execute('COMMIT')
+    if securite.MODE == 'securise':
+        nouveaux = securite.provisionner(BD, Ctx(None).liste('users'), os.environ.get('CRM_MDP_INITIAL'))
+        if nouveaux:
+            f = os.path.join(DATA, 'mots_de_passe_initiaux.txt'); noms = {u['id']: u for u in Ctx(None).liste('users')}
+            with open(f, 'w', encoding='utf-8') as o: o.write('Mots de passe provisoires, à changer à la première connexion. Supprimez ce fichier après distribution.\n' + ''.join(f"{noms[i].get('email') or i};{m}\n" for i, m in nouveaux.items()))
+            try: os.chmod(f, 0o600)
+            except OSError: pass
+            print(f'  {len(nouveaux)} mot(s) de passe provisoire(s) écrit(s) dans {f}')
     for p in range(PORT, PORT + 20):
-        try: srv = Serveur(('127.0.0.1', p), H); break
+        try: srv = Serveur((ECOUTE, p), H); break
         except OSError: continue
     else: sys.exit('Aucun port libre.')
-    print(f'\n  CRM, maquette fonctionnelle\n  Ouvrir : http://localhost:{p}\n  Arrêter : Ctrl + C\n', flush=True)
+    print(f'\n  CRM, maquette fonctionnelle\n  Mode : {"sécurisé (identifiant et mot de passe)" if securite.MODE == "securise" else "démonstration (choix d’un profil)"}\n  Ouvrir : http://localhost:{p}\n  Arrêter : Ctrl + C\n', flush=True)
     if '--sans-navigateur' not in sys.argv: threading.Timer(.8, lambda: webbrowser.open(f'http://localhost:{p}')).start()
     try: srv.serve_forever()
     except KeyboardInterrupt: print('\n  Serveur arrêté.')

@@ -28,7 +28,7 @@ export const uniq = l => [...new Set(l)].filter(x => x != null && x !== '').sort
 // ---- serveur ----
 async function req(m, u, c) {
   let r; try { r = await fetch(u, { method: m, headers: c ? { 'Content-Type': 'application/json' } : {}, body: c && JSON.stringify(c) }) } catch { throw new Error('Le serveur local ne répond plus. Relancez-le, puis rechargez la page.') }
-  const j = await r.json().catch(() => ({})); if (!r.ok) { const x = new Error(j.erreur || 'Erreur du serveur'); x.code = r.status; throw x } return j
+  const j = await r.json().catch(() => ({})); if (!r.ok) { if (r.status === 401 && S.moi && !u.startsWith('/api/connexion')) { S.moi = null; location.reload() } const x = new Error(j.erreur || 'Erreur du serveur'); x.code = r.status; throw x } return j
 }
 export const get = u => req('GET', u);
 export const post = (u, c) => req('POST', u, c);
@@ -36,7 +36,7 @@ function fusion(r) { for (const [t, l] of Object.entries(r.change || {})) { cons
 export const faire = async (a, c = {}) => { const r = fusion(await req('POST', '/api/action/' + a, c)); if (r?.avertissement) toast(r.avertissement, 'r'); return r };
 export const creer = async (t, c) => fusion(await req('POST', '/api/rec/' + t, c));
 export const modifier = async (t, i, c) => fusion(await req('PATCH', `/api/rec/${t}/${i}`, c));
-export async function charger() { const r = await get('/api/etat'); S.moi = r.moi; S.role = r.role; S.d = r.data; S.v = (S.v || 0) + 1 }
+export async function charger() { const r = await get('/api/etat'); S.moi = r.moi; S.role = r.role; S.d = r.data; S.mode = r.mode; S.doitChanger = !!r.doitChanger; S.v = (S.v || 0) + 1 }
 
 // ---- interface ----
 export const toast = (t, c = '') => { const d = document.createElement('div'); d.className = 'toast ' + c; d.textContent = t; document.getElementById('toasts').append(d); setTimeout(() => d.remove(), c ? 7000 : 3800) };
@@ -132,3 +132,6 @@ export const oU = () => L('users', u => !u.compte && u.actif).map(u => [u.id, u.
 export const pdvN = p => { const q = typeof p === 'string' ? by('pdvs', p) : p; return q ? `${q.enseigne}, ${q.aeroport}` : '' };
 export const slaR = r => { const f = new Date(r.recue).getTime() + r.delais[1] * 36e5, fin = r.resolue ? new Date(r.resolue).getTime() : Date.now(), h = Math.round((f - fin) / 36e5); return { h, ok: h >= 0, clos: !!r.resolue } };
 export const tete = (g, t, s, a = '') => `<header class="tete"><div><h1>${g ? `<span class="gate">${g}</span>` : ''}${e(t)}</h1>${s ? `<p>${s}</p>` : ''}</div><div class="actions">${a}</div></header>`;
+
+// ---- accès : affichage unique d'un mot de passe provisoire ----
+export const montrerMdp = r => setTimeout(() => dialogue('Mot de passe provisoire', `<p>Transmettez ces informations à la personne par un canal sûr. Le mot de passe ne sera plus affiché ; il devra être changé à la première connexion.</p>${dl([['Identifiant', `<code>${e(r.identifiant)}</code>`], ['Mot de passe provisoire', `<code class="mdp">${e(r.motDePasseProvisoire)}</code>`]])}`), 60);
