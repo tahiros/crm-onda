@@ -520,6 +520,7 @@ def decliner_objectif(x, d):
     if axe not in AXES: raise E('Axe de déclinaison inconnu.')
     if o['indicateur'] not in ('CA des ventes', 'Opportunités gagnées', 'Redevances facturées'): raise E('Cet indicateur ne se décline pas automatiquement.')
     if any(e.get('parent') == o['id'] and axe in (e.get('perimetre') or {}) for e in x.liste('objectifs')): raise E('Cet objectif est déjà décliné selon cet axe.')
+    if axe in (o.get('perimetre') or {}): raise E('Cet objectif porte déjà sur une seule valeur de cet axe.')
     ctx = contexte(x); per = o.get('perimetre') or {}; ps = perimetre_pdvs(x, per, ctx['pdvs'], ctx['comptes'], ctx['users']); ms = sorted({v['mois'] for v in ctx['ventes']})[-12:]; ca = {}
     for v in ctx['ventes']:
         if v['mois'] in ms: ca[v['pdv']] = ca.get(v['pdv'], 0) + v['ca']

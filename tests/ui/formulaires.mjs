@@ -64,7 +64,8 @@ for (const r of lot) {
   const boutons = await p.evaluate(() => [...document.querySelectorAll('main [data-a]')].filter(e => e.offsetParent && !e.disabled).map(e => ({ a: e.dataset.a, l: e.textContent.trim().slice(0, 40), v: Object.entries(e.dataset).filter(([k, x]) => !['a', 'id', 'i', 'index', 'lien', 'libelle', 'compte', 'c', 'v', 'l'].includes(k) && !/\d/.test(x) && x.length < 25).map(([k, x]) => k + '=' + x).sort().join('~') })));
   const ecranType = r.split('/').map((s, i) => i && /\d|^[A-Z]{1,3}-/.test(s) ? '*' : s).join('/');
   for (const bt of boutons) {
-    const cle = `${process.env.PAR_TYPE ? ecranType : r}|${bt.a}|${bt.v}`;   // chaque fiche recensée est essayée : un bouton peut dépendre de l'état de la fiche (PAR_TYPE=1 : une seule fiche par type d'écran, plus rapide) if (SAUF.test(bt.a) || vus.has(cle)) continue; vus.add(cle);
+    // Chaque fiche recensée est essayée : un bouton peut dépendre de l'état de la fiche. PAR_TYPE=1 : une seule fiche par type d'écran, plus rapide.
+    const cle = `${process.env.PAR_TYPE ? ecranType : r}|${bt.a}|${bt.v}`; if (SAUF.test(bt.a) || vus.has(cle)) continue; vus.add(cle);
     await va(r); exc = []; appels = [];
     const el = await p.evaluateHandle(({ a, v }) => [...document.querySelectorAll('main [data-a]')].find(e => e.offsetParent && !e.disabled && e.dataset.a === a && Object.entries(e.dataset).filter(([k, x]) => !['a', 'id', 'i', 'index', 'lien', 'libelle', 'compte', 'c', 'v', 'l'].includes(k) && !/\d/.test(x) && x.length < 25).map(([k, x]) => k + '=' + x).sort().join('~') === v) || null, bt); if (!el.asElement()) continue;
     await el.asElement().click({ timeout: 3000 }).catch(() => { }); await p.waitForTimeout(500);
