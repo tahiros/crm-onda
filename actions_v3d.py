@@ -562,7 +562,8 @@ def suggestions(x, cid):
                 t += v['ca']; tk += v['tickets']
                 for n, q, ca in v['prod']: f[n] = f.get(n, 0) + ca
         return {n: 100 * c / t for n, c in f.items()} if t else {}, (t / tk if tk else 0), t
-    mf, mp, mt = fam(ids); pf, pp, pt = fam(pairs)
+    mf, mp, mt = fam(ids); pf, pp, pt = fam(pairs); pc = {p['id']: p['compte'] for p in x.liste('pdvs')}
+    if len({pc[i] for i in pairs}) < x.get('params', 'general')['minAnonyme']: pf, pp, pt, pairs = {}, 0, 0, set()      # une recommandation peut être partagée sur le portail : elle ne doit pas laisser deviner les chiffres d'un concurrent isolé
     for n, part in sorted(pf.items(), key=lambda q: -q[1]):
         if part - mf.get(n, 0) >= 5: out.append({'cle': 'famille-' + calculs.norme(n), 'titre': f'Développer la famille « {n} »', 'potentiel': 'Fort' if part - mf.get(n, 0) >= 10 else 'Moyen', 'faisabilite': 'Moyenne', 'justification': f'{n} pèse {mf.get(n, 0):.0f} % des ventes, contre {part:.0f} % chez les points de vente comparables.', 'levier': 'Assortiment'})
     if pp and mp and mp < pp * .85: out.append({'cle': 'panier', 'titre': 'Relever le panier moyen par la vente croisée', 'potentiel': 'Moyen', 'faisabilite': 'Facile', 'justification': f'Panier moyen de {mp:,.0f} MAD, contre {pp:,.0f} MAD chez les comparables.'.replace(',', ' '), 'levier': 'Promotion'})

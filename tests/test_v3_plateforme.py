@@ -30,7 +30,9 @@ class Portail(Serveur):
     def test_resultats_face_a_l_objectif(s):
         u, x = s.client('u1'), s.client('x1'); an = date.today().year; s.assertEqual(u.action('objectif_portail', compte='C003', annee=an, cible=0)[0], 400); s.assertEqual(u.action('objectif_portail', compte='C003', annee=an, cible=90_000_000, note='Convenu en revue')[0], 200)
         r = x.action('performance_portail')[1]['res']; o = r['objectifs'][0]; s.assertEqual((o['annee'], o['cible']), (an, 90_000_000)); s.assertAlmostEqual(o['atteinte'], 100 * o['realise'] / o['cible'], delta=.06); s.assertEqual(len(o['mensuel']), o['mois'])
-        s.assertTrue(r['rangs'] and all(1 <= q['rang'] <= q['sur'] and set(q) == {'pdv', 'rang', 'sur', 'caM2', 'mediane', 'meilleur'} for q in r['rangs']), 'aucun nom de concurrent ne sort'); s.assertEqual(x.action('objectif_portail', compte='C003', cible=1)[0], 403)
+        s.assertTrue(r['rangs'] and all(set(q) == {'pdv', 'rang', 'sur', 'caM2', 'mediane'} and (q['rang'] is None or 1 <= q['rang'] <= q['sur']) for q in r['rangs']), 'ni nom ni chiffre d’un concurrent ne sort'); s.assertTrue(any(q['rang'] for q in r['rangs']))
+        a = s.client('u6'); g = next(q for q in a.etat()['params'] if q['id'] == 'general'); s.assertEqual(a.patch('/api/rec/params/general', {'minAnonyme': 50})[0], 200); s.assertTrue(all(q['rang'] is None and q['mediane'] is None for q in x.action('performance_portail')[1]['res']['rangs']), 'sous le seuil d’anonymat, la comparaison est masquée'); a.patch('/api/rec/params/general', {'minAnonyme': g['minAnonyme']})
+        s.assertEqual(x.action('objectif_portail', compte='C003', cible=1)[0], 403)
         s.assertFalse(s.client('x2').action('performance_portail')[1]['res']['objectifs'])
 
 

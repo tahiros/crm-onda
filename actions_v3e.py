@@ -161,10 +161,13 @@ def performance_portail(x, d=None):
     A = set(sorted({v['mois'] for v in x.liste('ventes')})[-12:]); ca = {}
     for v in x.liste('ventes'):
         if v['mois'] in A: ca[v['pdv']] = ca.get(v['pdv'], 0) + v['ca']
+    mn = x.get('params', 'general')['minAnonyme']      # même règle que les repères du portail : rien n'est comparé à moins de quelques concessionnaires
     for p in pd:
-        l = [p] + M.pairs_de(x, p); m2 = sorted((ca.get(q['id'], 0) / q['surface'] if q['surface'] else 0 for q in l), reverse=True); moi = ca.get(p['id'], 0) / p['surface'] if p['surface'] else 0
-        out['rangs'].append({'pdv': p['id'], 'rang': m2.index(moi) + 1, 'sur': len(l), 'caM2': round(moi), 'mediane': round(m2[len(m2) // 2]), 'meilleur': round(m2[0])})
-    return out
+        autres = [q for q in M.pairs_de(x, p) if q['compte'] != cid]; moi = ca.get(p['id'], 0) / p['surface'] if p['surface'] else 0
+        if len({q['compte'] for q in autres}) < mn: out['rangs'].append({'pdv': p['id'], 'rang': None, 'sur': None, 'caM2': round(moi), 'mediane': None}); continue
+        m2 = sorted([ca.get(q['id'], 0) / q['surface'] if q['surface'] else 0 for q in autres] + [moi], reverse=True)
+        out['rangs'].append({'pdv': p['id'], 'rang': m2.index(moi) + 1, 'sur': len(m2), 'caM2': round(moi), 'mediane': round(m2[len(m2) // 2])})
+    out['minimum'] = mn; return out
 
 
 # ================================================================== canaux de notification (16.02.002, 17.08, 03.05.001)
