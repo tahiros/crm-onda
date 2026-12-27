@@ -64,19 +64,21 @@ for (const r of lot) {
   const boutons = await p.evaluate(() => [...document.querySelectorAll('main [data-a]')].filter(e => e.offsetParent && !e.disabled).map(e => ({ a: e.dataset.a, l: e.textContent.trim().slice(0, 40), v: Object.entries(e.dataset).filter(([k, x]) => !['a', 'id', 'i', 'index', 'lien', 'libelle', 'compte', 'c', 'v', 'l'].includes(k) && !/\d/.test(x) && x.length < 25).map(([k, x]) => k + '=' + x).sort().join('~') })));
   const ecranType = r.split('/').map((s, i) => i && /\d|^[A-Z]{1,3}-/.test(s) ? '*' : s).join('/');
   for (const bt of boutons) {
-    const cle = `${ecranType}|${bt.a}|${bt.v}`; if (SAUF.test(bt.a) || vus.has(cle)) continue; vus.add(cle);
+    const cle = `${process.env.PAR_TYPE ? ecranType : r}|${bt.a}|${bt.v}`;   // chaque fiche recensée est essayée : un bouton peut dépendre de l'état de la fiche (PAR_TYPE=1 : une seule fiche par type d'écran, plus rapide) if (SAUF.test(bt.a) || vus.has(cle)) continue; vus.add(cle);
     await va(r); exc = []; appels = [];
     const el = await p.evaluateHandle(({ a, v }) => [...document.querySelectorAll('main [data-a]')].find(e => e.offsetParent && !e.disabled && e.dataset.a === a && Object.entries(e.dataset).filter(([k, x]) => !['a', 'id', 'i', 'index', 'lien', 'libelle', 'compte', 'c', 'v', 'l'].includes(k) && !/\d/.test(x) && x.length < 25).map(([k, x]) => k + '=' + x).sort().join('~') === v) || null, bt); if (!el.asElement()) continue;
     await el.asElement().click({ timeout: 3000 }).catch(() => { }); await p.waitForTimeout(500);
     let d = await etatDlg(); if (!d?.form) { await p.keyboard.press('Escape'); await p.evaluate(() => { document.getElementById('modale').innerHTML = ''; document.querySelectorAll('.toast').forEach(t => t.remove()) }); continue }
-    n++; let issue = '', titre = d.titre, varie = false;
-    for (let tour = 0; tour < 4 && d?.form; tour++) {
+    n++; let issue = '', titre = d.titre, varie = 0;
+    for (let tour = 0; tour < 6 && d?.form; tour++) {
       const fichiers = await remplir();
       for (const [nom, accept] of fichiers) await p.setInputFiles(`#modale .dlg input[type=file][name="${nom}"], #modale .dlg input[type=file]#${nom || 'x'}`, /csv/.test(accept) ? { name: 'essai.csv', mimeType: 'text/csv', buffer: Buffer.from('nom;secteur\nEssai;Restauration') } : /image/.test(accept) && !/pdf/.test(accept) ? { name: 'essai.png', mimeType: 'image/png', buffer: PNG } : { name: 'essai.pdf', mimeType: 'application/pdf', buffer: PDF }).catch(() => { });
       const marque = await p.evaluate(() => { const d = document.querySelector('#modale .dlg'); d.dataset.essai = '1'; return true });
       await p.click('#modale #fok, #modale #el-ok', { timeout: 4000 }).catch(() => { }); await p.waitForTimeout(900);
       d = await etatDlg(); const meme = d && await p.evaluate(() => document.querySelector('#modale .dlg')?.dataset.essai === '1');
-      if (d?.erreur && !varie) { varie = true; await p.evaluate(() => { for (const el of document.querySelectorAll('#modale .dlg select')) { const o = [...el.options].filter(o => o.value !== ''); if (o.length > 2 && el.offsetParent && !el.disabled) { el.value = o.at(-1).value; el.dispatchEvent(new Event('change', { bubbles: true })) } } }); continue }   // second essai avec d'autres choix : le premier peut buter sur une fiche déjà liée
+      if (d?.erreur && varie < 2) {   // deux autres essais avec d'autres choix : le premier peut buter sur une fiche déjà liée, ou sur deux listes réglées sur la même valeur
+        varie++; await p.evaluate(tour => { [...document.querySelectorAll('#modale .dlg select')].filter(el => el.offsetParent && !el.disabled && [...el.options].filter(o => o.value !== '').length > 2).forEach((el, i) => { const o = [...el.options].filter(o => o.value !== ''); el.value = (tour === 2 && i === 0 ? o[0] : o.at(-1)).value; el.dispatchEvent(new Event('change', { bubbles: true })) }) }, varie); continue
+      }
       if (d?.erreur) { issue = d.erreur; break }
       if (meme) { issue = 'le formulaire reste ouvert sans message'; break }
     }
