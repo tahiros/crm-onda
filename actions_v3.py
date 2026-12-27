@@ -177,8 +177,12 @@ def doublons_contacts(x, d):
 
 @action
 def doublons_comptes(x, d):
-    interne(x); x.exige('comptes', 'l'); k = cfg(x, 'doublons')
-    return calculs.doublons([c for c in x.liste('comptes') if c['statut'] != 'Fusionné'], k['comptes'], k.get('seuilComptes', 1))
+    interne(x); x.exige('comptes', 'l'); k = cfg(x, 'doublons'); cs = [c for c in x.liste('comptes') if c['statut'] != 'Fusionné']
+    l = calculs.doublons(cs, k['comptes'], k.get('seuilComptes', 1)); vus = {(p['a'], p['b']) for p in l}
+    if 'nom' in k['comptes'] and k.get('seuilComptes', 1) <= 1:      # raisons sociales contenues l'une dans l'autre
+        n = {c['id']: calculs.norme(c['nom']) for c in cs}; ids = sorted(n)
+        l += [{'a': a, 'b': b, 'criteres': ['nom proche']} for i, a in enumerate(ids) for b in ids[i + 1:] if (a, b) not in vus and len(n[a]) > 5 and len(n[b]) > 5 and (n[a] in n[b] or n[b] in n[a])]
+    return l
 
 
 @action

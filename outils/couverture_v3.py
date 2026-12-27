@@ -1,0 +1,42 @@
+"""Met à jour le statut de couverture des exigences (static/exigences.json) après la version 3.
+
+Statuts : Fonctionnel (utilisable de bout en bout dans la maquette), Simulé (la fonction marche, le système externe
+est simulé), Partiel, Non couvert. C'est une auto-évaluation : chaque ligne indique l'écran où le vérifier.
+"""
+import collections, json, os
+F = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'static', 'exigences.json')
+OK, SIM, PART = 'Fonctionnel', 'Simulé', 'Partiel'
+V3 = {  # exigence : (statut, écran, note)
+    # --- lot 1 : relation, portefeuille, socle de paramétrage
+    '01.01.002': (OK, 'B1', 'Onglet Organisation : rôles avec dates de validité'), '01.02.002': (OK, 'B2', 'Rattachements multiples avec fonction, rôle et période'),
+    '01.02.003': (OK, 'B2', 'Historique du contact : activités, messages, campagnes, préférences'), '01.03.001': (OK, 'B1', 'Hiérarchie à plusieurs niveaux et liens transverses'),
+    '01.03.002': (OK, 'B1', 'Indicateurs consolidés du groupe'), '01.03.003': (OK, 'B1', 'Dénomination, rattachement, transfert et fusion tracés'),
+    '01.04.001': (OK, 'F6', 'Listes de valeurs paramétrables'), '01.04.002': (OK, 'B1', 'Plusieurs classifications par compte, historique conservé'),
+    '01.06.001': (OK, 'B7', 'Comptes et contacts, critères paramétrables, fusion validée'), '01.06.002': (OK, 'B7', 'Champs attendus, formats, référentiel, cohérences'),
+    '02.01.002': (OK, 'F6', 'Onglets de la fiche par profil, filtres par site, période, activité'), '02.04.003': (OK, 'B1', 'Onglet Qualité des données : provisoire, validée, consolidée'),
+    '02.05.002': (OK, 'B1', 'Onglet Échanges : type, auteur, site, période, statut, pièces'), '02.06.001': (SIM, 'B6', 'Boîte partagée simulée ; rattachement par adresse réel'),
+    '02.06.002': (SIM, 'B1', 'Portail, QR, saisie et messagerie réunis ; messagerie simulée'), '02.06.003': (OK, 'B7', 'Registre des défauts suivi jusqu’à correction'),
+    '02.07.003': (OK, 'F6', 'Durées de conservation et journal scellé'), '03.01.003': (SIM, 'B6', 'Messagerie simulée, droits respectés'),
+    '03.02.002': (SIM, 'B3', 'Invitation iCalendar et créneaux communs réels ; agenda d’entreprise simulé'), '03.03.003': (OK, 'B3', 'Versions du compte rendu conservées'),
+    '03.05.003': (OK, 'B5', 'Relances faites, en retard, reportées, avec motif'), '03.06.001': (OK, 'B1', 'Commentaires avec citation d’un collègue'),
+    '03.06.002': (OK, 'B3', 'Intervenants, dépendances et contributions'), '04.01.001': (OK, 'B5', 'Règles d’affectation paramétrables'),
+    '04.01.002': (OK, 'B5', 'Écran Portefeuille par responsable'), '04.01.003': (OK, 'B5', 'Transfert en masse avec historique et actions ouvertes'),
+    '04.02.003': (OK, 'F6', 'Automatismes sur changement de statut, historique sur la fiche'), '04.03.001': (OK, 'B5', 'Critères paramétrables et proposition de classement'),
+    '04.03.002': (OK, 'B1', 'Cartographie des interlocuteurs et référents internes'), '04.04.003': (OK, 'B1', 'Versions du plan et motif de révision'),
+    '04.05.001': (OK, 'B1', 'Indice calculé, facteurs et poids paramétrables'), '04.05.003': (OK, 'B5', 'Bilan face à l’objectif, évolution mensuelle'),
+    '04.06.002': (OK, 'F6', 'Seuils paramétrables, risque orienté vers le responsable'), '04.06.003': (OK, 'B5', 'Registre des risques avec évolution et décisions'),
+    '04.07.003': (OK, 'B1', 'Effet mesuré contre un groupe témoin, suite décidée'),
+    '05.03.001': (OK, 'F6', 'Règles par aéroport, activité ou source'), '05.04.001': (OK, 'F6', 'Barème paramétrable'), '05.04.002': (OK, 'C1', 'Facteurs affichés, barème réglable par l’administrateur'),
+    '12.02.002': (OK, 'F6', 'Catégories paramétrables'), '12.03.001': (OK, 'F6', 'Règles d’affectation paramétrables'), '12.05.001': (OK, 'F6', 'Délais par catégorie, priorité et aéroport'),
+    '12.01.001': (SIM, 'B6', 'Portail, QR, saisie et e-mails ; relève de la boîte simulée'),
+    '16.01.003': (OK, 'F6', 'Création de règles : création, changement de statut, échéance'), '16.02.001': (OK, 'F6', 'Alertes paramétrables par événement, échéance et statut'),
+    '16.06.002': (OK, 'A1', 'Vues personnelles et partagées'), '16.10.001': (OK, 'F6', 'Champs supplémentaires, listes, onglets par profil'),
+    '16.10.002': (PART, 'F6', 'Affectation, indicateurs, seuils, automatismes ; statuts non paramétrables'), '16.10.003': (OK, 'F6', 'Essai, validation par un tiers, déploiement, retour arrière'),
+}
+if __name__ == '__main__':
+    R = json.load(open(F, encoding='utf-8')); vus = set()
+    for x in R:
+        if x['r'] in V3: x['s'], x['e'], x['n'] = V3[x['r']]; x['v'] = 3; vus.add(x['r'])
+    assert vus == set(V3), set(V3) - vus
+    json.dump(R, open(F, 'w', encoding='utf-8'), ensure_ascii=False)
+    print(len(R), dict(collections.Counter(x['s'] for x in R)))
