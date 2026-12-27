@@ -883,6 +883,9 @@ class H(http.server.BaseHTTPRequestHandler):
             if p.startswith('/api/public/pdv/'):
                 q = Ctx(None).get('pdvs', p.split('/')[-1], False)
                 return s.rep(200, {'enseigne': q['enseigne'], 'aeroport': Ctx(None).get('aeroports', q['aeroport'])['nom']}) if q else s.rep(404, {'erreur': 'Point de vente inconnu'})
+            for f in extensions.LECTURES_PUBLIQUES:
+                r = f(p, s)
+                if r is not None: return r
             if p.startswith('/api/') or p.startswith('/fichier/'):
                 u = s.user()
                 if not u: return s.rep(401, {'erreur': 'Choisissez un profil.'})

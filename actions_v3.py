@@ -66,6 +66,8 @@ def essai(x, c):
         if k == 'risque' and set(ref) <= set(v): r['impact'].append(f'{sum(1 for q in diagnostic_risques(x, v) if q["niveau"] == "Élevé")} compte(s) seraient classés en risque élevé')
         if k == 'strategique' and set(ref) <= set(v): r['impact'].append(f'{len([q for q in candidats_strategiques(x, v) if q["propose"]])} compte(s) rempliraient les critères')
         if k == 'conservation': ctl(all(isinstance(q, (int, float)) and q >= 6 for q in v.values()), 'Aucune durée inférieure à six mois'); r['impact'].append(f'{sum(q["nombre"] for q in a_purger(x, v))} enregistrement(s) dépasseraient leur durée de conservation')
+    if k in X.ESSAIS: X.ESSAIS[k](x, v, ctl, r['impact'])
+    if not r['controles']: ctl(X.CONFIG[k][2](v), 'La forme du paramètre est valide')
     r['reussi'] = all(q['ok'] for q in r['controles']); return r
 
 

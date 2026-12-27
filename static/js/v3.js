@@ -83,7 +83,7 @@ EXT.compte.actualite = c => {
 };
 
 // ---------- blocs ajoutés au bas des fiches existantes ----------
-const BLOCS = {
+export const BLOCS = {
   contacts: ([id]) => { const p = by('contacts', id); if (!p) return ''; const ra = p.rattachements || [], ac = L('activites', a => a.contact === id || (a.compte === p.compte && a.statut === 'Fait')).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12), ml = L('courriels', m => m.contact === id), cp = L('campagnes', k => (k.envois || []).some(x => x.contact === id || x === id));
     return `<div class="g g2">${carte('Rattachements', tab([['Organisation', q => lk('comptes', q.compte)], ['Fonction', q => e(q.fonction)], ['Rôles', q => (q.roles || []).map(r => pill(r)).join(' ')], ['Période', q => q.principal ? 'Relation principale' : `${dt(q.debut) || '…'} → ${dt(q.fin) || 'en cours'}`]], [{ compte: p.compte, fonction: p.fonction, roles: [p.role].filter(Boolean), principal: 1 }, ...ra]), peut('comptes', 'm') ? btn('Autres rattachements', 'ctc-ratt', { id }, 's') : '')}
     ${carte('Position dans l’organisation', dl([['Supérieur', p.superieur ? lk('contacts', p.superieur) : 'Aucun'], ['Collaborateurs directs', L('contacts', q => q.superieur === id).map(q => lk('contacts', q.id)).join(', ') || 'Aucun'], ['Référent interne', e(nom('users', p.referent || by('comptes', p.compte)?.resp))], ['Thèmes suivis', (p.themes || []).map(t => pill(t)).join(' ')], p.fusionDe?.length && ['Fusions', p.fusionDe.map(f => e(f.nom) + ' le ' + dt(f.date)).join(', ')]]))}</div>
@@ -92,18 +92,14 @@ const BLOCS = {
     return `<div class="g g2">${carte('Coordination', dl([['Intervenants', (a.intervenants || []).map(u => e(nom('users', u))).join(', ') || 'Aucun autre intervenant'], ['Tâches préalables', dep.map(d => `${lk('activites', d.id, d.objet)} ${pill(d.statut)}`).join('<br>') || 'Aucune'], ['Tâches qui en dépendent', suiv.map(d => lk('activites', d.id, d.objet)).join('<br>') || 'Aucune'], ['Invitation', a.invitation ? `Envoyée le ${dh(a.invitation.le)} à ${a.invitation.destinataires} personne(s), envoi simulé` : 'Non envoyée']]), (m ? btn('Intervenants et dépendances', 'act-coord', { id }, 's') : '') + (a.statut === 'Prévu' && m ? btn('Reporter', 'act-report', { id }, 's') + btn('Envoyer l’invitation', 'act-inviter', { id }, 's') : '') + `<a class="b s" href="/api/ics/${id}" download>Fichier agenda (.ics)</a>`)}
     ${carte('Contributions', fil([...(a.contributions || [])].reverse().map(x => ({ date: x.date, par: x.par, html: `<p>${e(x.texte)} ${x.termine ? pill('Part terminée', 'v') : ''}</p>` })), 'Aucune contribution.'), moi && a.statut === 'Prévu' ? btn('Contribuer', 'act-contrib', { id }, 's') : '')}</div>
     <div class="g g2">${carte('Reports', tab([['Du', r => dh(r.de)], ['Au', r => dh(r.a)], ['Motif', r => e(r.motif) + (r.commentaire ? `<small>${e(r.commentaire)}</small>` : '')], ['Par', r => e(nom('users', r.par))]], a.reports || [], 'Cette activité n’a pas été reportée.'))}${carte('Versions du compte rendu', fil([...(a.versions || [])].reverse().map(v => ({ date: v.date, par: v.par, html: `<p>${e(v.compteRendu)}</p>${v.resultat ? `<p class="doux">Résultat : ${e(v.resultat)}</p>` : ''}` })), 'Le compte rendu n’a pas été modifié depuis sa rédaction.'))}</div>` },
-  opps: ([id]) => by('opps', id) ? blocPerso('opps', by('opps', id), 'ventes') + commentaires('opps', id) : '',
-  leads: ([id]) => by('leads', id) ? blocPerso('leads', by('leads', id), 'ventes') + commentaires('leads', id) : '',
-  offres: ([id]) => by('offres', id) ? commentaires('offres', id) : '',
-  conventions: ([id, o]) => by('conventions', id) && (!o || o === 'conditions') ? blocPerso('conventions', by('conventions', id), 'conventions') + commentaires('conventions', id) : '',
-  consultations: ([id]) => by('consultations', id) ? commentaires('consultations', id) : '',
   campagnes: ([id]) => by('campagnes', id) ? commentaires('campagnes', id, 'Décisions et modifications') : '',
   reclamations: ([id]) => by('reclamations', id) ? blocPerso('reclamations', by('reclamations', id), 'reclamations') : ''
 };
 const SUIVIES = ['comptes', 'contacts', 'opps', 'leads', 'conventions', 'reclamations', 'offres']; let vu = '';
 EXT.apres = (r, p, h) => {
   if (SUIVIES.includes(r) && p[0] && by(r, p[0]) && vu !== r + p[0]) { vu = r + p[0]; post('/api/action/consulter', { type: r, id: p[0] }).then(x => { const q = x.change?.prefs?.[0]; if (q) { const l = (S.d.prefs ??= []), i = l.findIndex(y => y.id === q.id); i < 0 ? l.push(q) : l[i] = q } }).catch(() => { }) }
-  const f = BLOCS[r]; if (!f || !p[0]) return h; const x = f(p); return !x ? h : Array.isArray(h) ? [h[0] + x, h[1]] : h + x
+  const f = BLOCS[r]; if (!f) return h; const x = f(p); if (!x) return h; const [h0, f0] = Array.isArray(h) ? h : [h, null], [x0, f1] = Array.isArray(x) ? x : [x, null];
+  return f0 || f1 ? [h0 + x0, m => { f0?.(m); f1?.(m) }] : h0 + x0
 };
 
 // ---------- B5 Portefeuille ----------

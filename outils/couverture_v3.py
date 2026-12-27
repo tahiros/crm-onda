@@ -32,6 +32,27 @@ V3 = {  # exigence : (statut, écran, note)
     '16.01.003': (OK, 'F6', 'Création de règles : création, changement de statut, échéance'), '16.02.001': (OK, 'F6', 'Alertes paramétrables par événement, échéance et statut'),
     '16.06.002': (OK, 'A1', 'Vues personnelles et partagées'), '16.10.001': (OK, 'F6', 'Champs supplémentaires, listes, onglets par profil'),
     '16.10.002': (PART, 'F6', 'Affectation, indicateurs, seuils, automatismes ; statuts non paramétrables'), '16.10.003': (OK, 'F6', 'Essai, validation par un tiers, déploiement, retour arrière'),
+    # --- lot 2 : développement commercial
+    '05.01.001': (OK, 'C1', 'Saisie, import, campagne, événement, messagerie et formulaire web public'), '05.02.002': (OK, 'C1', 'Interlocuteurs, implantations souhaitées, pièces, complétude'),
+    '05.03.002': (OK, 'C1', 'Transfert motivé, escalade automatique, affectations tracées'), '05.07.001': (OK, 'C1', 'Volumes, conversion et délais par période et par axe'),
+    '06.02.001': (OK, 'F6', 'Étapes, probabilités, critères et champs exigés paramétrables'), '06.03.003': (OK, 'C2', 'Entrées, sorties, reports et changements de valeur entre deux dates'),
+    '06.04.001': (OK, 'C2', 'Devise, hypothèses et revenu périodique'), '06.04.003': (OK, 'C2', 'Révisions du montant, de la probabilité et de la date, avec motif'),
+    '06.05.001': (OK, 'C2', 'Équipe interne et contacts du client, avec leurs rôles'), '06.05.003': (OK, 'C2', 'Fil de commentaires et de décisions'),
+    '06.07.001': (OK, 'C2', 'Modèles de convention paramétrables, données reprises'), '06.08.001': (OK, 'C2', 'Taux de passage et de réussite, comparés à la période précédente'),
+    '07.03.002': (OK, 'C5', 'Dossiers des candidats sur toutes les consultations'), '07.03.003': (OK, 'C5', 'Candidats rattachés avec intérêt et participation'),
+    '07.04.002': (OK, 'C5', 'Jalons et questions des candidats, réponses diffusées'), '07.05.002': (OK, 'C5', 'Critères et poids modifiables avant l’ouverture, avis motivés'),
+    '07.06.001': (OK, 'C5', 'Attribution ou non-attribution, autorité et référence'), '07.06.003': (OK, 'C5', 'Affaires liées closes à la décision'),
+    '07.07.001': (OK, 'D1', 'Modèles de convention'), '07.07.002': (OK, 'D1', 'Pièces exigées et bloquantes paramétrables'), '07.07.003': (OK, 'C5', 'Liens consultation, affaires et convention'),
+    '08.01.001': (OK, 'A6', 'Sept indicateurs, quantitatifs ou qualitatifs, par année et périmètre'), '08.02.001': (OK, 'A6', 'Déclinaison par aéroport, activité, commercial, équipe, portefeuille'),
+    '08.02.002': (OK, 'A6', 'Répartition linéaire, saisonnière, trimestrielle ou saisie'), '08.02.003': (OK, 'A6', 'Écarts de ventilation et doubles affectations signalés'),
+    '08.03.002': (OK, 'A6', 'Cible, réalisé, écart et atteinte par période'), '08.04.002': (OK, 'A6', 'Montant ajusté avec hypothèse, historique conservé'),
+    '08.05.001': (OK, 'A6', 'Par trimestre et responsable, direction, aéroport, activité, portefeuille, client'), '08.05.003': (OK, 'A6', 'Comparaison par axe'),
+    '08.06.001': (OK, 'A6', 'Consolidation par niveau de responsabilité'), '08.06.002': (OK, 'A6', 'Calendrier mensuel : mise à jour, validation, gel'),
+    '08.06.003': (OK, 'A6', 'Écart entre deux versions expliqué affaire par affaire'),
+    '09.01.001': (OK, 'C3', 'Modèles d’offre, prix repris du barème'), '09.01.002': (OK, 'C3', 'Statuts datés, expiration automatique'),
+    '09.02.003': (SIM, 'C3', 'Référence ERP sur chaque prestation, contrôlée avant envoi ; ERP simulé'), '09.03.001': (OK, 'F6', 'Barèmes par période, site et catégorie de client'),
+    '09.05.002': (OK, 'C3', 'Lignes, quantités, prix, remise et montant comparés, motif et auteur'), '09.06.002': (OK, 'C3', 'Contrôles bloquants, pièce de dérogation exigée'),
+    '09.08.002': (SIM, 'C3', 'Devis transmis à l’ERP avec références et statut ; ERP simulé'), '09.08.003': (SIM, 'C3', 'Refus d’un second devis pour le même client et le même objet'),
 }
 if __name__ == '__main__':
     R = json.load(open(F, encoding='utf-8')); vus = set()

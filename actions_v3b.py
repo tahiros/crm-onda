@@ -42,6 +42,38 @@ X.CONFIG.update({
 X.NOUVEAUX.update({'ajustements': 'ventes', 'cycles': 'ventes'})
 
 
+# ================================================================== essais à blanc des paramètres de ce lot
+def _essai_pipeline(x, v, ctl, impact):
+    ok = isinstance(v, list) and v and all(isinstance(e, dict) and str(e.get('nom') or '').strip() and isinstance(e.get('proba'), (int, float)) and 0 <= e['proba'] <= 100 for e in v); ctl(ok, 'Chaque étape a un nom et une probabilité entre 0 et 100')
+    if not ok: return
+    ctl(len({e['nom'] for e in v}) == len(v), 'Aucune étape en double'); ctl(all(a['proba'] <= b['proba'] for a, b in zip(v, v[1:])), 'Les probabilités ne diminuent pas d’une étape à la suivante')
+    ctl(all(set(e.get('exige') or []) <= {'besoin', 'montant', 'cloture', 'contacts', 'prochaine', 'hypotheses'} for e in v), 'Les champs exigés sont connus'); ctl(not {'Gagnée', 'Perdue'} & {e['nom'] for e in v}, '« Gagnée » et « Perdue » restent des états de clôture')
+    noms = {e['nom'] for e in v}; n = sum(1 for o in x.liste('opps') if o['etape'] not in ('Gagnée', 'Perdue') and o['etape'] not in noms); ctl(n == 0, 'Aucune affaire ouverte ne se trouve dans une étape supprimée'); impact.append(f'{n} affaire(s) ouverte(s) dans une étape qui disparaîtrait')
+
+
+def _essai_baremes(x, v, ctl, impact):
+    ok = isinstance(v, list) and all(isinstance(b, dict) and b.get('id') and b.get('nom') and isinstance(b.get('coef'), (int, float)) and b['coef'] > 0 and str(b.get('debut') or '') <= str(b.get('fin') or '') and b.get('debut') for b in v); ctl(ok, 'Chaque barème a un code, un nom, une période cohérente et un coefficient positif')
+    if not ok: return
+    ctl(len({b['id'] for b in v}) == len(v), 'Aucun code en double'); aer = {a['id'] for a in x.liste('aeroports')}; ctl(all(set(b.get('aeroports') or []) <= aer for b in v), 'Les aéroports cités existent')
+    ctl(any(not b.get('aeroports') and not b.get('categories') and b['debut'] <= jour() <= b['fin'] for b in v), 'Un barème général couvre la date du jour')
+    impact.append(f'{sum(1 for o in x.liste("offres") if o["statut"] in ("Brouillon", "En validation", "Validée"))} offre(s) en préparation seront comparées au nouveau barème')
+
+
+def _essai_modeles(x, v, ctl, impact):
+    cv = v.get('conventions') if isinstance(v, dict) else None; ok = isinstance(cv, list) and all(m.get('id') and m.get('nom') and isinstance(m.get('duree'), (int, float)) and m['duree'] >= 1 and isinstance(m.get('clauses'), list) for m in cv) and isinstance(v.get('offres'), list); ctl(ok, 'Chaque modèle a un code, un nom, une durée et ses clauses')
+    if not ok: return
+    ctl(len({m['id'] for m in cv}) == len(cv), 'Aucun code de modèle en double'); ctl(all(m['clauses'] for m in cv), 'Aucun modèle sans clause'); ctl(all(c.get('titre') and c.get('texte') and c.get('type') in ('Générale', 'Spécifique') for m in cv for c in m['clauses']), 'Chaque clause a un titre, un texte et une nature')
+    cat = {p['id'] for p in x.liste('catalogue')}; ctl(all(l.get('produit') in cat for m in v['offres'] for l in m.get('lignes', [])), 'Les modèles d’offre citent des prestations du catalogue'); impact.append('Les conventions déjà créées gardent les clauses reprises à leur création')
+
+
+X.ESSAIS.update({
+ 'pipeline': _essai_pipeline, 'baremes': _essai_baremes, 'modeles': _essai_modeles,
+ 'devises': lambda x, v, ctl, impact: (ctl(all(isinstance(c, (int, float)) and c > 0 for c in v.values()) and all(re.match(r'^[A-Z]{3}$', k) for k in v), 'Chaque devise a un code de trois lettres et un cours positif'), impact.append(f'{sum(1 for o in x.liste("opps") if o.get("devise") in v and o["etape"] not in ("Gagnée", "Perdue"))} affaire(s) en devise seront réévaluées à leur prochaine modification')),
+ 'pieces': lambda x, v, ctl, impact: (ctl(all(isinstance(v.get(k), list) for k in ('Consultation', 'Gré à gré', 'Convention', 'bloquantes')), 'Les quatre listes sont présentes'), ctl(set(v.get('bloquantes') or []) <= set(v.get('Convention') or []), 'Une pièce bloquante figure dans la liste des pièces de la convention'), impact.append(f'{sum(1 for c in x.liste("conventions") if c["statut"] in ("Préparation", "Instruction", "Validation"))} convention(s) en préparation devront fournir les pièces bloquantes avant la signature')),
+ 'revue': lambda x, v, ctl, impact: ctl(all(isinstance(v.get(k), (int, float)) for k in ('majAvant', 'validationAvant', 'gelLe')) and 1 <= v['majAvant'] < v['validationAvant'] < v['gelLe'] <= 28, 'Les trois échéances se suivent, entre le 1er et le 28 du mois'),
+})
+
+
 # ================================================================== leads (05)
 @avant('leads')
 def lead_avant(x, a, r):
@@ -79,6 +111,15 @@ def lead_public(x, d):
 
 
 X.PUBLICS = {'lead': lead_public}
+
+
+def referentiel_public(p, req):
+    """Listes nécessaires au formulaire web : aéroports et activités, rien d'autre."""
+    if p != '/api/public/referentiel': return None
+    x = S.Ctx(None); return req.rep(200, {'aeroports': [{'id': a['id'], 'nom': a['nom']} for a in x.liste('aeroports')], 'activites': list(S.donnees.ACT)})
+
+
+X.LECTURES_PUBLIQUES.append(referentiel_public)
 
 
 @action

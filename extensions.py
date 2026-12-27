@@ -11,6 +11,8 @@ S = None            # module serveur, renseigné par installer()
 AVANT = {}          # type -> [fonction(x, ancien, nouveau)] : contrôle ou complète avant l'écriture
 APRES = {}          # type -> [fonction(x, ancien, nouveau)] : déclenche après l'écriture
 LECTURES = []       # fonctions (x, chemin, requête) -> réponse ou None, pour les GET ajoutés
+LECTURES_PUBLIQUES = []  # fonctions (chemin, requête) -> réponse ou None, sans session : référentiels des formulaires publics
+ESSAIS = {}         # clé de paramétrage -> fonction(x, valeur, controle, impact) : essai à blanc d'un changement
 PUBLICS = {}        # nom -> fonction(x, corps) : dépôts publics sans session (formulaire web), limités en débit
 
 
