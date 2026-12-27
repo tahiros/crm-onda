@@ -78,13 +78,15 @@ def acces_portail(x, d):
 
 
 VUS = {}
+RUBRIQUES = {'accueil', 'declarer', 'conventions', 'factures', 'demandes', 'performance', 'plans', 'documents', 'compte', 'messages'}
 
 
 @action
 def consulter_portail(x, d):
     """Trace la consultation d'une rubrique du portail, une fois par quart d'heure et par rubrique."""
     if not x.ext: return
-    r = re.sub(r'[^\w/-]', '', str(d.get('rubrique') or 'accueil'))[:40]; k = (x.user['id'], r)
+    r = str(d.get('rubrique') or 'accueil'); k = (x.user['id'], r)
+    if r not in RUBRIQUES: return
     if time.time() - VUS.get(k, 0) > 900: VUS[k] = time.time(); x.journal('portail', r, 'Consultation', {'compte': x.user['compte']})
 
 
@@ -110,6 +112,7 @@ def ouvrir_fil(x, d):
     """Ouvre une conversation libre entre le concessionnaire et l'Office."""
     cid = x.user['compte'] if x.ext else d.get('compte')
     if not x.ext: x.exige('activites', 'c')
+    elif len(x.liste('fils', lambda f: f['compte'] == cid and f['statut'] == 'Ouvert')) >= 10: raise E('Dix conversations sont déjà ouvertes. Poursuivez l’une d’elles, ou attendez qu’elle soit close.', 429)
     x.get('comptes', cid); f = {'id': x.nid('FL'), 'compte': cid, 'objet': texte(d.get('objet'), 120, 'Donnez un objet à la conversation.'), 'cree': iso(), 'par': x.user['id'], 'statut': 'Ouvert', 'messages': [{'date': iso(), 'par': x.user['id'], 'nom': x.user['nom'], 'externe': x.ext, 'texte': texte(d.get('texte'), 3000, 'Rédigez votre message.')}], 'lus': {x.user['id']: iso()}}
     x.ecrit('fils', f)
     for q in _destinataires_fil(x, f): x.notifie(q, f'Nouveau message de {x.user["nom"]} : {f["objet"]}', ('#/portail/messages/' if not x.ext else '#/conversations/') + f['id'], 'action')
@@ -127,6 +130,7 @@ def ecrire_fil(x, d):
     elif d.get('lu'): pass
     else:
         if f['statut'] == 'Clos': raise E('Cette conversation est close. Ouvrez-en une nouvelle.')
+        if x.ext and sum(1 for q in x.liste('fils', lambda q: q['compte'] == f['compte']) for m in q['messages'] if m['par'] == x.user['id'] and m['date'][:10] == jour()) >= 60: raise E('Vous avez envoyé beaucoup de messages aujourd’hui. Réessayez demain, ou appelez votre interlocuteur.', 429)
         f['messages'].append({'date': iso(), 'par': x.user['id'], 'nom': x.user['nom'], 'externe': x.ext, 'texte': texte(d.get('texte'), 3000, 'Rédigez votre message.')})
         for q in _destinataires_fil(x, f): x.notifie(q, f'Réponse de {x.user["nom"]} : {f["objet"]}', ('#/portail/messages/' if not x.ext else '#/conversations/') + f['id'], 'action')
     f.setdefault('lus', {})[x.user['id']] = iso(); x._auto = True
@@ -290,6 +294,7 @@ def _peut(x, t, op):
     if _peut.origine(x, t, op): return True
     if not x.user or x.ext or op != 'v': return False
     T = jour(); o = S.OBJ.get(t, t)
+    if o == 'administration': return False      # l'administration des accès ne se délègue pas
     for g in x.liste('delegations', lambda g: g['a'] == x.user['id'] and g['actif'] and g['du'] <= T <= g['au'] and (not g.get('objets') or o in g['objets'])):
         de = x.get('users', g['de'], False); r = x.get('roles', de['role'], False) if de and de['actif'] else None
         if r and 'v' in r['perms'].get(o, ''):
@@ -537,8 +542,16 @@ X.LECTURES.append(lecture_pouls)
 
 
 # ================================================================== traitements périodiques et installation
+def _ecrit(x, t, r, op=None):
+    """Un lien enregistré dans une fiche ne peut mener qu'à un écran du CRM : tout autre lien est retiré avant l'écriture."""
+    if isinstance(r, dict) and 'lien' in r and not (isinstance(r['lien'], str) and (r['lien'] == '' or r['lien'].startswith('#/'))): r['lien'] = ''
+    return _ecrit.origine(x, t, r, op) if op is not None else _ecrit.origine(x, t, r)
+
+
 def cycle(x):
     n = rappels(x) + resumes(x); T = jour()
+    if S.securite.MODE == 'securise':
+        for u in x.liste('users', lambda u: u['actif'] and u['role'] in cfg(x, 'securite').get('doubleFacteur', []) and not totp_actif(u['id'])): n += bool(x.notifie(u['id'], 'Votre profil doit activer le double facteur d’authentification', '#/moncompte', 'action', f'DF{u["id"]}{date.today().isocalendar()[1]}'))
     for g in x.liste('delegations', lambda g: g['actif'] and g['au'] < T): g['actif'] = False; x.ecrit('delegations', g); n += 1
     k = cfg(x, 'securite'); der = max((r['date'] for r in x.liste('revuesAcces')), default=None)
     if not der or (date.today() - date.fromisoformat(der[:10])).days > 30.4 * k.get('revueTousLes', 6): n += bool(x.notifie('admin', 'Revue des habilitations à ouvrir : aucune depuis ' + (f'le {der[8:10]}/{der[5:7]}/{der[:4]}' if der else 'la mise en service'), '#/moncompte/habilitations', 'action', 'REVUEACCES' + T[:7]))
@@ -552,5 +565,6 @@ def installer():
     _notifie.origine = S.Ctx.notifie; S.Ctx.notifie = _notifie
     _importer.origine = S.ACTIONS['importer']; S.ACTIONS['importer'] = _importer
     _modifier.origine = S.modifier; S.modifier = _modifier
+    _ecrit.origine = S.Ctx.ecrit; S.Ctx.ecrit = _ecrit
     for k in list(S.ACTIONS): S.ACTIONS[k] = garde_portail(k, S.ACTIONS[k])
     S.PROTEGES['users'] = set(S.PROTEGES['users']) | {'pdvs', 'rolePortail'}

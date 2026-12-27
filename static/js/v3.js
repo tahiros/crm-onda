@@ -9,7 +9,7 @@ const NAT = { 'Décision': 'v', 'Question': 'a', 'Information': '' };
 // Fil de commentaires d'un enregistrement, avec citation d'un collègue par « @prénom ».
 export const commentaires = (type, rid, titre = 'Commentaires et décisions') => {
   const l = L('commentaires', c => c.type === type && c.rid === rid).sort((a, b) => b.date.localeCompare(a.date));
-  return carte(titre, (l.length ? `<ul class="fil">${l.map(c => `<li><small>${dh(c.date)}, ${e(nom('users', c.par))} ${c.nature !== 'Information' ? pill(c.nature, NAT[c.nature]) : ''}</small><p>${e(c.texte).replace(/@([\p{L}]+)/gu, '<strong>@$1</strong>')}</p></li>`).join('')}</ul>` : vide('Aucun commentaire. Citez un collègue avec @prénom pour le prévenir.')), btn('Commenter', 'cm-new', { type, rid }, 's'))
+  return carte(titre, (l.length ? `<ul class="fil">${l.map(c => `<li><small>${dh(c.date)}, ${e(nom('users', c.par))} ${c.nature !== 'Information' ? pill(c.nature, NAT[c.nature]) : ''}</small><p>${e(c.texte).replace(/@([\p{L}]+)/gu, '<strong>@$1</strong>')}</p></li>`).join('')}</ul>` : vide('Aucun commentaire. Citez un collègue avec @prénom pour le prévenir.')), (peut('activites', 'c') ? btn('Commenter', 'cm-new', { type, rid }, 's') : ''))
 };
 
 // Champs supplémentaires définis dans le paramétrage.

@@ -265,7 +265,7 @@ def action_corrective(x, d):
 @action
 def controler_lot_ventes(x, d):
     """Essai à blanc d'un lot de ventes COSMOS : ce qui serait accepté et ce qui serait rejeté, sans rien intégrer."""
-    interne(x); x.exige('declarations', 'l'); lg = d.get('lignes') or []
+    interne(x); x.exige('declarations', 'm'); lg = d.get('lignes') or []
     if len(lg) > 5000: raise E('Lot limité à 5 000 lignes par essai.')
     ok, rej = calculs.controle_lot_ventes([dict(l) for l in lg], x.liste('pdvs'), {(v['pdv'], v['mois']) for v in x.liste('ventes')}); par = {}
     for r in rej:

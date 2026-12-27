@@ -251,7 +251,7 @@ COMMENTABLES = ('comptes', 'opps', 'leads', 'offres', 'conventions', 'consultati
 
 @action
 def commenter(x, d):
-    interne(x); t = d['type']
+    interne(x); x.exige('activites', 'c'); t = d['type']
     if t not in COMMENTABLES: raise E('Cet objet ne se commente pas.')
     r = x.get(t, d['rid'])
     if not S.vue(x, t, r): raise E('Accès refusé.', 403)
@@ -465,7 +465,7 @@ def indices(x, T=None):
 @action
 def mesurer_engagement(x, d=None):
     """Calcule l'indice d'engagement de chaque compte actif et garde un relevé par mois."""
-    if x.user: interne(x); x.exige('performance', 'l')
+    if x.user: interne(x); x.exige('performance', 'm')      # le relevé mensuel est une écriture : un profil en lecture seule ne le déclenche pas
     m = jour()[:7]; ind = indices(x); n = 0
     for cid, v in ind.items():
         c = x.get('comptes', cid)
