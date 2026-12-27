@@ -8,9 +8,9 @@ from actions_v3 import interne, texte, ok_date, prefs_de
 
 X.CONFIG.update({
  'securite': ('Sécurité des accès', {'doubleFacteur': ['admin', 'directeur'], 'revueTousLes': 6, 'delegationMaxJours': 30}, lambda v: isinstance(v, dict)),
- 'exports': ('Droit d’export par profil', {'admin': ['*'], 'directeur': ['*'], 'expert': ['comptes', 'contacts', 'activites', 'opps', 'leads', 'offres', 'conventions', 'reclamations', 'ventes', 'rapports'], 'marketing': ['contacts', 'campagnes', 'segments', 'evenements', 'leads', 'rapports'], 'portail': ['declarations', 'reclamations', 'rapports'], 'consultation': []}, lambda v: isinstance(v, dict)),
+ 'exports': ('Droit d’export par profil', {'admin': ['*'], 'directeur': ['*'], 'expert': ['comptes', 'espaces', 'activites', 'ventes', 'conventions', 'declarations', 'reclamations', 'performance', 'rapports'], 'marketing': ['comptes', 'marketing', 'activites', 'ventes', 'rapports'], 'portail': ['declarations', 'reclamations', 'activites', 'rapports'], 'consultation': []}, lambda v: isinstance(v, dict)),
  'assistants': ('Assistants', [
-    {'id': 'AS1', 'nom': 'Préparer un rendez-vous', 'objet': 'comptes', 'consigne': 'Résumer la situation du compte avant un rendez-vous', 'sources': ['activites', 'ventes', 'reclamations', 'conventions', 'factures'], 'actif': True},
+    {'id': 'AS1', 'nom': 'Note de situation du compte', 'objet': 'comptes', 'consigne': 'Faire le point sur le compte : échanges, ventes, demandes, conventions, factures', 'sources': ['activites', 'ventes', 'reclamations', 'conventions', 'factures'], 'actif': True},
     {'id': 'AS2', 'nom': 'Résumer une demande', 'objet': 'reclamations', 'consigne': 'Résumer la demande et proposer la prochaine étape', 'sources': ['reclamations', 'activites'], 'actif': True}], lambda v: isinstance(v, list)),
 })
 X.NOUVEAUX.update({'fils': 'activites', 'delegations': 'administration', 'revuesAcces': 'administration', 'incidents': 'administration', 'objectifsPortail': 'performance'})
@@ -27,7 +27,7 @@ def _essai_securite(x, v, ctl, impact):
 
 X.ESSAIS.update({
  'securite': _essai_securite,
- 'exports': lambda x, v, ctl, impact: (ctl(all(r in S.ROLES and isinstance(l, list) and all(isinstance(o, str) for o in l) for r, l in v.items()), 'Chaque ligne vise un profil existant et une liste d’objets'), ctl('concessionnaire' not in v or not v['concessionnaire'], 'Le portail n’exporte rien par cette voie'), impact.append(f'{sum(1 for r, l in v.items() if l)} profil(s) pourront exporter')),
+ 'exports': lambda x, v, ctl, impact: (ctl(all(r in S.ROLES and isinstance(l, list) and all(o in S.TOUS or o in ('*', 'rapports') for o in l) for r, l in v.items()), 'Chaque ligne vise un profil existant et des domaines connus : ' + ', '.join(S.TOUS) + ', rapports, ou * pour tout'), ctl('concessionnaire' not in v or not v['concessionnaire'], 'Le portail n’exporte rien par cette voie'), impact.append(f'{sum(1 for r, l in v.items() if l)} profil(s) pourront exporter')),
  'assistants': lambda x, v, ctl, impact: (ctl(all(a.get('id') and a.get('nom') and a.get('objet') in ('comptes', 'reclamations') and isinstance(a.get('sources'), list) and set(a['sources']) <= SOURCES for a in v), 'Chaque assistant a un nom, un objet et des sources autorisées'), ctl(len({a.get('id') for a in v}) == len(v), 'Aucun code en double')),
 })
 SOURCES = {'activites', 'ventes', 'reclamations', 'conventions', 'factures', 'opps'}
@@ -112,7 +112,7 @@ def ouvrir_fil(x, d):
     if not x.ext: x.exige('activites', 'c')
     x.get('comptes', cid); f = {'id': x.nid('FL'), 'compte': cid, 'objet': texte(d.get('objet'), 120, 'Donnez un objet à la conversation.'), 'cree': iso(), 'par': x.user['id'], 'statut': 'Ouvert', 'messages': [{'date': iso(), 'par': x.user['id'], 'nom': x.user['nom'], 'externe': x.ext, 'texte': texte(d.get('texte'), 3000, 'Rédigez votre message.')}], 'lus': {x.user['id']: iso()}}
     x.ecrit('fils', f)
-    for q in _destinataires_fil(x, f): x.notifie(q, f'Nouveau message de {x.user["nom"]} : {f["objet"]}', ('#/portail/messages/' if not x.ext else '#/messagerie/fils/') + f['id'], 'action')
+    for q in _destinataires_fil(x, f): x.notifie(q, f'Nouveau message de {x.user["nom"]} : {f["objet"]}', ('#/portail/messages/' if not x.ext else '#/conversations/') + f['id'], 'action')
     return {'id': f['id']}
 
 
@@ -128,7 +128,7 @@ def ecrire_fil(x, d):
     else:
         if f['statut'] == 'Clos': raise E('Cette conversation est close. Ouvrez-en une nouvelle.')
         f['messages'].append({'date': iso(), 'par': x.user['id'], 'nom': x.user['nom'], 'externe': x.ext, 'texte': texte(d.get('texte'), 3000, 'Rédigez votre message.')})
-        for q in _destinataires_fil(x, f): x.notifie(q, f'Réponse de {x.user["nom"]} : {f["objet"]}', ('#/portail/messages/' if not x.ext else '#/messagerie/fils/') + f['id'], 'action')
+        for q in _destinataires_fil(x, f): x.notifie(q, f'Réponse de {x.user["nom"]} : {f["objet"]}', ('#/portail/messages/' if not x.ext else '#/conversations/') + f['id'], 'action')
     f.setdefault('lus', {})[x.user['id']] = iso(); x._auto = True
     try: x.ecrit('fils', f)
     finally: x._auto = False
@@ -349,14 +349,20 @@ def decider_acces(x, d):
 
 
 # ================================================================== droit d'export (16.07.001, 16.09.001)
+def controler_export(x, objet, lignes, titre='', fmt='Excel'):
+    """Vérifie le droit d'export du profil sur l'objet et trace l'export : qui, quoi, combien de lignes. Renvoie le motif du refus, ou None."""
+    brut = str(objet or 'rapports'); o = S.OBJ.get(brut, brut); l = cfg(x, 'exports').get(x.user['role'], [])
+    if x.ext or not ('*' in l or brut in l or o in l): x.journal('exports', brut[:40], 'Export refusé', {}); return 'Votre profil ne permet pas d’exporter ces données.', 403
+    if lignes > 20000: return 'Export limité à 20 000 lignes. Affinez les filtres.', 400
+    x.journal('exports', brut[:40], 'Export', {'lignes': lignes, 'format': str(fmt)[:12], 'titre': str(titre)[:80]}); return None
+
+
 @action
 def autoriser_export(x, d):
-    """Vérifie le droit d'export du profil sur l'objet et trace l'export : qui, quoi, combien de lignes."""
-    interne(x); o = S.OBJ.get(d.get('objet'), d.get('objet')) ; l = cfg(x, 'exports').get(x.user['role'], []); brut = str(d.get('objet') or '')
-    if not ('*' in l or brut in l or o in l): x.journal('exports', brut[:40], 'Export refusé', {}); S.BD.execute('COMMIT'); S.BD.execute('BEGIN'); raise E('Votre profil ne permet pas d’exporter ces données.', 403)
-    n = int(d.get('lignes') or 0)
-    if n > 20000: raise E('Export limité à 20 000 lignes. Affinez les filtres.')
-    x.journal('exports', brut[:40], 'Export', {'lignes': n, 'format': str(d.get('format') or 'Excel')[:12], 'titre': str(d.get('titre') or '')[:80]}); return {'ok': True}
+    """Contrôle et trace un export réalisé hors de l'export Excel du serveur (impression, copie)."""
+    interne(x); r = controler_export(x, d.get('objet'), int(d.get('lignes') or 0), d.get('titre') or '', d.get('format') or 'Excel')
+    if r: S.BD.execute('COMMIT'); S.BD.execute('BEGIN'); raise E(*r)
+    return {'ok': True}
 
 
 @action
@@ -463,6 +469,15 @@ def assistant(x, d):
 def journal_assistants(x, d=None):
     interne(x); x.exige('users', 'l'); U = {u['id']: u['nom'] for u in x.liste('users')}
     return [{'date': ts, 'par': U.get(u, u), 'assistant': i, **json.loads(det or '{}')} for ts, u, i, det in S.BD.execute("SELECT ts,user,rid,detail FROM audit WHERE type='assistants' ORDER BY id DESC LIMIT 100")]
+
+
+# ================================================================== pouls : y a-t-il du nouveau depuis mon dernier chargement ?
+def lecture_pouls(x, p, req):
+    if p != '/api/pouls': return None
+    return req.rep(200, {'v': S.BD.execute('SELECT COALESCE(MAX(id),0) FROM audit').fetchone()[0]})
+
+
+X.LECTURES.append(lecture_pouls)
 
 
 # ================================================================== traitements périodiques et installation

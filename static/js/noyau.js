@@ -79,12 +79,12 @@ document.addEventListener('change', ev => {
   const t = ev.target; if (t.dataset.lf) { const s = LS[t.dataset.id]; s.f[t.dataset.lf] = t.value; s.p = 0; redess(t.dataset.id) }
   if (t.dataset.lvue) { const id = t.dataset.lvue, v = lireVues(id); if (t.value === '+') { t.value = ''; form({ titre: 'Enregistrer cette vue', champs: [{ k: 'nom', l: 'Nom de la vue', req: 1, lg: 1 }, ...(peut('activites', 'm') ? [{ k: 'partage', l: 'Partager cette vue avec les équipes internes', type: 'case' }] : [])], ok: async x => { await faire('enregistrer_vue', { liste: id, nom: x.nom, etat: LS[id], partage: !!x.partage }); toast('Vue enregistrée') } }) } else if (t.value !== '') { LS[id] = structuredClone(v[+t.value].s); redess(id) } }
 });
-export async function exporter(titre, lignes) { const r = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titre, lignes }) }); if (!r.ok) return toast((await r.json()).erreur, 'r'); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = titre.replace(/[^\p{L}\d ]/gu, ' ').trim() + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); toast('Export Excel prêt') }
+export async function exporter(titre, lignes, objet = 'rapports') { const r = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titre, lignes, objet }) }); if (!r.ok) return toast((await r.json()).erreur, 'r'); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = titre.replace(/[^\p{L}\d ]/gu, ' ').trim() + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); toast('Export Excel prêt') }
 
 // ---- actions déléguées ----
 export const A = {
   'pg': d => { LS[d.id].p = Math.max(0, LS[d.id].p + +d.d); redess(d.id) },
-  'exp-liste': d => { const f = DEF[d.id]; const g = c => x => c.t && typeof c.t(x) === 'number' ? c.t(x) : texte(c.f(x)); return exporter(f.titre || d.id, [f.cols.map(c => c.l), ...f.vue.map(x => f.cols.map(c => g(c)(x)))]) },
+  'exp-liste': d => { const f = DEF[d.id]; const g = c => x => c.t && typeof c.t(x) === 'number' ? c.t(x) : texte(c.f(x)); return exporter(f.titre || d.id, [f.cols.map(c => c.l), ...f.vue.map(x => f.cols.map(c => g(c)(x)))], f.objet || (Array.isArray(S.d[d.id]) ? d.id : 'rapports')) },
   'fermer': () => fermer(), 'imprimer': () => print(),
   'tableau': (d, el) => { const f = el.closest('.fig'); f.querySelector('.fg').hidden ^= 1; f.querySelector('.ft').hidden ^= 1; el.textContent = f.querySelector('.ft').hidden ? 'Voir les chiffres' : 'Voir le graphique' }
 };

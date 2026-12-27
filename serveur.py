@@ -860,6 +860,7 @@ class H(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def log_message(s, *a): pass
     def rep(s, code, corps, mime='application/json; charset=utf-8', **h):
+        s._repondu = True
         b = corps if isinstance(corps, bytes) else json.dumps(corps, ensure_ascii=False).encode()
         s.send_response(code); s.send_header('Content-Type', mime); s.send_header('Content-Length', str(len(b))); s.send_header('Cache-Control', 'no-store')
         for k, v in securite.ENTETES.items(): s.send_header(k, v)
@@ -884,8 +885,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 q = Ctx(None).get('pdvs', p.split('/')[-1], False)
                 return s.rep(200, {'enseigne': q['enseigne'], 'aeroport': Ctx(None).get('aeroports', q['aeroport'])['nom']}) if q else s.rep(404, {'erreur': 'Point de vente inconnu'})
             for f in extensions.LECTURES_PUBLIQUES:
-                r = f(p, s)
-                if r is not None: return r
+                s._repondu = False; r = f(p, s)
+                if r is not None or s._repondu: return r
             if p.startswith('/api/') or p.startswith('/fichier/'):
                 u = s.user()
                 if not u: return s.rep(401, {'erreur': 'Choisissez un profil.'})
@@ -914,8 +915,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     from urllib.parse import quote
                     return s.rep(200, open(os.path.join(FICH, d['id']), 'rb').read(), sur, Content_Disposition=("inline" if sur != 'application/octet-stream' else 'attachment') + "; filename*=UTF-8''" + quote(d['nom']))
                 for f in extensions.LECTURES:
-                    r = f(x, p, s)
-                    if r is not None: return r
+                    s._repondu = False; r = f(x, p, s)
+                    if r is not None or getattr(s, '_repondu', False): return r
                 return s.rep(404, {'erreur': 'Inconnu'})
         f = 'index.html' if p == '/' else 'reclamation.html' if p.startswith('/r/') else p.lstrip('/'); base = os.path.join(ICI, 'static'); c = os.path.realpath(os.path.join(base, f))
         if not c.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(c): return s.rep(404, {'erreur': 'Page introuvable'})
@@ -970,7 +971,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 if securite.MODE == 'securise' and securite.doit_changer(BD, u['id']): raise Erreur('Changez d’abord votre mot de passe.', 403)
                 if p == ['api', 'export']:
                     if x.ext: raise Erreur('Export réservé aux équipes internes.', 403)
-                    x.journal('export', d['titre'][:60], 'Export', {'lignes': [0, len(d['lignes']) - 1]}); return s.rep(200, xlsx(d['titre'], d['lignes']), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                    refus = actions_v3e.controler_export(x, d.get('objet'), max(0, len(d['lignes']) - 1), d['titre'])
+                    if refus: raise Erreur(*refus)
+                    return s.rep(200, xlsx(d['titre'], d['lignes']), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 BD.execute('BEGIN'); res = None
                 if p[:2] == ['api', 'action'] and p[2] in ACTIONS: res = ACTIONS[p[2]](x, d)
                 elif p[:2] == ['api', 'rec'] and m == 'POST' and len(p) == 3: res = {'id': creer(x, p[2], d)['id']}

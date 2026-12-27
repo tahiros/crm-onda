@@ -87,3 +87,6 @@ table.saisie td{padding:5px 6px;vertical-align:middle}table.saisie input:not([ty
 tr.sel td{background:var(--bleu-c)}
 svg.orga{display:block;max-width:100%;height:auto;margin:0 auto}svg.orga text{font-size:12px;fill:var(--encre)}svg.orga a:focus-visible rect{stroke:var(--encre);stroke-width:2}
 .texte{line-height:1.6;max-width:72ch}
+
+/* v3 lot 5 : conversations */
+.msg.moi{background:var(--bleu-c);margin-left:10%}
