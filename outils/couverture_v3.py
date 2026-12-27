@@ -118,6 +118,8 @@ V3.update({
     '12.09.001': (OK, 'A7', 'État standard : volumes, délais, engagements de service, motifs récurrents, actions correctives, comparaisons ; Excel, PDF, diffusion'),
     '13.10.001': (OK, 'A7', 'État standard : résultats par axe, non distribués, désabonnements, événements, leads et opportunités, bilans ; Excel, PDF, diffusion'),
     '07.06.003': (OK, 'C5', 'Chaîne tracée : consultation, candidatures, décision, convention de l’attributaire, début d’exploitation'),
+    '05.06.001': (OK, 'C1', 'Conversion sans fiche ERP préalable ; référencement dans l’ERP après le circuit de validation défini ; identifiant ERP gardé sur le compte'),
+    '01.06.003': (SIM, 'B1', 'Identifiants communs, référencement validé avant l’envoi, rejets tracés et repris ; ERP simulé'),
     '11.07.002': (SIM, 'F3', 'Contenu transmis consultable : convention, avenant, client, période, loyer, taux, minimum garanti, CA validé ; ERP simulé'),
 })
 if __name__ == '__main__':

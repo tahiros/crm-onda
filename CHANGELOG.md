@@ -8,7 +8,7 @@
 - *Relecture complète.* Seize exigences du cahier des charges tiennent sur plusieurs lignes ; seule la première avait été lue. Elles ont été relues en entier et complétées : états de reporting des leads, des opportunités, de la performance commerciale, des demandes et des campagnes, zones chaudes et froides, traçabilité de la consultation à l'exploitation, contenu des transmissions vers l'ERP.
 - *États de reporting* (écran A7) : cinq états standard, avec période, regroupement et filtres au choix ; chaque ligne ouvre les fiches qui la composent ; export Excel et PDF ; diffusion programmée. Toute liste s'exporte aussi en PDF.
 - *Synthèse par rôle* (écran A8) : direction, responsable d'aéroport, gestionnaire de portefeuille. Un utilisateur peut être rattaché à des aéroports.
-- *Circuits de validation paramétrables* (F6, onglet Circuits et statuts) : étapes, profils et conditions pour les offres, les conventions, les pénalités contestées et les coordonnées proposées par le portail. Une même personne ne valide pas deux étapes.
+- *Circuits de validation paramétrables* (F6, onglet Circuits et statuts) : étapes, profils et conditions pour les offres, les conventions, les pénalités contestées, les coordonnées proposées par le portail et le référencement d'un compte dans l'ERP, qui part désormais après validation. Une même personne ne valide pas deux étapes.
 - *Statuts paramétrables* : statuts ajoutés aux demandes et aux leads, avec leur phase et un motif exigé ou non.
 - *Bibliothèque de modèles* (F4) : création, brouillon, soumission, publication par une autre personne, historique des versions, droits d'usage par profil, retrait. Un modèle ne se modifie plus directement.
 - *Demandes* : motif de référence, actions correctives suivies, réponse à partir d'un modèle.
@@ -19,6 +19,8 @@
 **Corrections de la clôture**
 - L'écran de reprise de données oubliait le type d'objet choisi : seul l'import des comptes fonctionnait depuis l'écran. Les exemples de fichier manquaient pour l'historique des échanges.
 - Un modèle se modifiait sans validation ni historique ; aucun bouton ne permettait d'en créer.
+- Sur téléphone, les onglets se chevauchaient depuis l'agrandissement des cibles tactiles. Les captures contrôlent maintenant les libellés tronqués ou chevauchés.
+- Deux boutons étaient proposés à des profils que le serveur refusait ensuite : modalités d'une convention en vigueur, délégation de validations par un profil qui ne valide rien.
 - Le dialogue du QR code des passagers pouvait lever une erreur à la fermeture. Le bouton « Ajuster » restait proposé quand les prévisions du mois sont gelées.
 - `tests/ui/formulaires.mjs` remplit et valide désormais chaque formulaire de chaque écran, et échoue si un enregistrement n'aboutit pas.
 

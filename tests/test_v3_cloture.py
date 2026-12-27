@@ -65,6 +65,17 @@ class Circuits(Base):
         s.assertEqual(e.action('statut_convention', id=i, statut='Signature')[0], 403); st, r = d.action('statut_convention', id=i, statut='Signature'); s.assertEqual(st, 200, r); s.assertEqual(s.fiche(e, 'conventions', i)['statut'], 'Validation', 'il reste une étape')
         s.assertEqual(a.action('statut_convention', id=i, statut='Signature')[0], 200); c = s.fiche(e, 'conventions', i); s.assertEqual(c['statut'], 'Signature'); s.assertEqual([q['statut'] for q in c['circuit']], ['Approuvée', 'Approuvée'])
 
+    def test_6_referencement_d_un_compte_dans_l_erp(s):
+        e, d, a = s.client('u1'), s.client('u2'), s.client('u6'); i = e.post('/api/rec/comptes', {'nom': 'Verrerie du Souss', 'secteur': 'Artisanat et cosmétiques', 'statut': 'Prospect', 'ice': '001234567000088'})[1]['res']['id']
+        st, r = e.action('referencer_erp', id=i); s.assertEqual(st, 200, r); s.assertTrue(r['res']['demande']); c = s.fiche(e, 'comptes', i); s.assertIsNone(c['numeroERP'], 'rien ne part vers l’ERP avant validation'); s.assertEqual(c['referencement']['statut'], 'En attente')
+        s.assertEqual(e.action('referencer_erp', id=i)[0], 400, 'une seule demande à la fois'); s.assertEqual(e.action('decider_referencement', id=i, ok=True)[0], 403, 'l’expert ne valide pas'); s.assertEqual(d.action('decider_referencement', id=i, ok=False)[0], 400, 'un refus se motive')
+        s.assertTrue(any(q['id'] == i and q['pourMoi'] for q in d.action('circuits_en_cours')[1]['res'])); st, r = d.action('decider_referencement', id=i, ok=True, commentaire='Fiche complète'); s.assertEqual(st, 200, r); c = s.fiche(e, 'comptes', i)
+        s.assertEqual(r['res']['statut'], 'Référencé'); s.assertTrue(c['numeroERP'], 'l’identifiant renvoyé par l’ERP est gardé sur la fiche'); s.assertTrue(any(f['code'] == 'F05' and f['ref'] == i for f in a.etat()['flux']))
+        j = e.post('/api/rec/comptes', {'nom': 'Sans ICE', 'secteur': 'Restauration', 'statut': 'Prospect'})[1]['res']['id']; e.action('referencer_erp', id=j); s.assertEqual(d.action('decider_referencement', id=j, ok=True)[1]['res']['statut'], 'Rejeté par l’ERP'); s.assertEqual(e.patch('/api/rec/comptes/' + j, {'referencement': None})[0], 403)
+        k = e.post('/api/rec/comptes', {'nom': 'Refusé', 'secteur': 'Restauration', 'statut': 'Prospect'})[1]['res']['id']; e.action('referencer_erp', id=k); s.assertEqual(d.action('decider_referencement', id=k, ok=False, commentaire='Doublon probable')[1]['res']['statut'], 'Refusée'); s.assertEqual(e.action('referencer_erp', id=k)[0], 200, 'une nouvelle demande reste possible après un refus')
+        v = s.conf(a, 'circuits'); s.assertTrue(s.deployer('circuits', [q for q in v if q['objet'] != 'comptes'])['reussi'], 'le circuit de référencement peut être vide'); m = e.post('/api/rec/comptes', {'nom': 'Direct', 'secteur': 'Restauration', 'statut': 'Prospect', 'ice': '001234567000077'})[1]['res']['id']
+        s.assertEqual(e.action('referencer_erp', id=m)[0], 200); s.assertTrue(s.fiche(e, 'comptes', m)['numeroERP'], 'sans étape définie, le référencement est immédiat')
+
 
 class Statuts(Base):
     def test_statuts_ajoutes_aux_demandes_et_aux_leads(s):

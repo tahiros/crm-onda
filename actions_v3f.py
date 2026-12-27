@@ -8,7 +8,8 @@ from actions_v3 import interne, texte, ok_date
 
 # objet du circuit -> (libellé, type dont le droit de validation est exigé, conditions admises)
 CIRCUITS = {'offres': ('Offres et devis', 'offres', ('toujours', 'horsSeuils', 'montant', 'remise')), 'conventions': ('Conventions', 'conventions', ('toujours', 'montant', 'duree')),
-            'penalites': ('Demandes : pénalités contestées', 'penalites', ('toujours', 'montant')), 'majs': ('Données : coordonnées proposées par le portail', 'declarations', ('toujours',))}
+            'penalites': ('Demandes : pénalités contestées', 'penalites', ('toujours', 'montant')), 'majs': ('Données : coordonnées proposées par le portail', 'declarations', ('toujours',)),
+            'comptes': ('Comptes : référencement dans l’ERP', 'comptes', ('toujours',))}
 CONDITIONS = {'toujours': 'Toujours', 'horsSeuils': 'Hors des seuils de remise ou de montant', 'montant': 'Montant supérieur au seuil', 'remise': 'Remise supérieure au seuil, en %', 'duree': 'Durée supérieure au seuil, en années'}
 # objet -> (libellé, statuts de base non modifiables, phases admises pour un statut ajouté)
 STATUTS = {'reclamations': ('Demandes et réclamations', ['Ouverte', 'En instruction', 'En attente de réponse', 'Résolue', 'Clôturée'], ('Traitement', 'Attente du demandeur')),
@@ -19,7 +20,8 @@ X.CONFIG.update({
     {'objet': 'offres', 'nom': 'Direction commerciale', 'roles': ['directeur', 'admin'], 'si': 'horsSeuils', 'seuil': 0},
     {'objet': 'conventions', 'nom': 'Direction commerciale', 'roles': ['directeur', 'admin'], 'si': 'toujours', 'seuil': 0},
     {'objet': 'penalites', 'nom': 'Décision de la direction', 'roles': ['directeur', 'admin'], 'si': 'toujours', 'seuil': 0},
-    {'objet': 'majs', 'nom': 'Gestionnaire du portail', 'roles': ['portail', 'directeur', 'admin'], 'si': 'toujours', 'seuil': 0}], lambda v: isinstance(v, list)),
+    {'objet': 'majs', 'nom': 'Gestionnaire du portail', 'roles': ['portail', 'directeur', 'admin'], 'si': 'toujours', 'seuil': 0},
+    {'objet': 'comptes', 'nom': 'Contrôle de la fiche client', 'roles': ['directeur', 'admin'], 'si': 'toujours', 'seuil': 0}], lambda v: isinstance(v, list)),
  'statuts': ('Statuts supplémentaires', [
     {'objet': 'reclamations', 'nom': 'En expertise technique', 'phase': 'Traitement', 'motif': False},
     {'objet': 'reclamations', 'nom': 'En attente de pièces', 'phase': 'Attente du demandeur', 'motif': True},
@@ -176,16 +178,42 @@ def _traiter_maj(x, d):
     return _traiter_maj.origine(x, d)
 
 
+def _referencer_erp(x, d):
+    """Le référencement d'un compte dans l'ERP passe par le circuit défini : la demande attend sa validation, puis le compte est transmis à l'ERP."""
+    interne(x); x.exige('comptes', 'm'); c = x.get('comptes', d['id']); dem = c.get('referencement') or {}
+    if c.get('numeroERP'): raise E('Ce compte est déjà référencé dans l’ERP.')
+    if dem.get('statut') == 'En attente': raise E('Une demande de référencement attend déjà sa validation.')
+    et = etapes_de(x, 'comptes', c)
+    if not et: return _referencer_erp.origine(x, d)
+    c['referencement'] = {'statut': 'En attente', 'par': x.user['id'], 'date': iso()}; c['circuit'] = et; x.ecrit('comptes', c, 'Demande de référencement dans l’ERP')
+    _prevenir(x, c, 'comptes', f'Référencement de {c["nom"]} dans l’ERP', '#/comptes/' + c['id']); return {'demande': True, 'etape': et[0]['nom']}
+
+
+@action
+def decider_referencement(x, d):
+    """Valide ou refuse la demande de référencement. À la dernière validation, le compte part vers l'ERP, qui crée le client et renvoie son identifiant."""
+    interne(x); c = x.get('comptes', d['id']); dem = c.get('referencement') or {}
+    if dem.get('statut') != 'En attente': raise E('Aucune demande de référencement n’attend de validation.')
+    ok = bool(d.get('ok'))
+    if not ok and not texte(d.get('commentaire')): raise E('Indiquez le motif du refus.')
+    res = decider_etape(x, 'comptes', c, ok, d.get('commentaire'), dem['par'])
+    if res == 'refus': dem.update(statut='Refusée', decide=iso()); x.ecrit('comptes', c, 'Référencement refusé'); x.notifie(dem['par'], f'Référencement de {c["nom"]} refusé : {texte(d.get("commentaire"), 200)}', '#/comptes/' + c['id']); return {'statut': 'Refusée'}
+    if res == 'suite': x.ecrit('comptes', c, 'Étape de validation'); _prevenir(x, c, 'comptes', f'Référencement de {c["nom"]} dans l’ERP', '#/comptes/' + c['id']); return {'etape': en_attente(c)['nom']}
+    dem.update(statut='Validée', decide=iso()); x.ecrit('comptes', c, 'Référencement validé'); r = _referencer_erp.origine(x, {'id': c['id']}) or {}; c = x.get('comptes', c['id'])
+    c['referencement']['statut'] = 'Référencé' if c.get('numeroERP') else 'Rejeté par l’ERP'; x.ecrit('comptes', c); x.notifie(dem['par'], f'{c["nom"]} : ' + (f'client {c["numeroERP"]} créé dans l’ERP' if c.get('numeroERP') else 'référencement rejeté par l’ERP, à corriger'), '#/comptes/' + c['id'])
+    return {'statut': c['referencement']['statut'], **r}
+
+
 @action
 def circuits_en_cours(x, d=None):
     """Dossiers engagés dans un circuit : étape attendue, profils concernés, décisions déjà rendues."""
     interne(x); out = []
-    for t, lib, ouvert, nomf in (('offres', 'Offre', lambda r: r['statut'] == 'En validation', lambda r: r['ref']), ('conventions', 'Convention', lambda r: r['statut'] == 'Validation', lambda r: r['ref']), ('penalites', 'Pénalité contestée', lambda r: r['statut'] == 'Contestée', lambda r: r['id']), ('majs', 'Coordonnées', lambda r: r['statut'] == 'À valider', lambda r: r['id'])):
+    for t, lib, ouvert, nomf in (('offres', 'Offre', lambda r: r['statut'] == 'En validation', lambda r: r['ref']), ('conventions', 'Convention', lambda r: r['statut'] == 'Validation', lambda r: r['ref']), ('penalites', 'Pénalité contestée', lambda r: r['statut'] == 'Contestée', lambda r: r['id']), ('majs', 'Coordonnées', lambda r: r['statut'] == 'À valider', lambda r: r['id']), ('comptes', 'Référencement ERP', lambda r: (r.get('referencement') or {}).get('statut') == 'En attente', lambda r: r['nom'])):
         if not x.peut(CIRCUITS[t][1], 'l'): continue
         for r in x.liste(t, ouvert):
             if not S.vue(x, t, r): continue
             c = r.get('circuit') or etapes_de(x, t, r); e = next((q for q in c if q['statut'] == 'En attente'), None)
-            out.append({'type': t, 'id': r['id'], 'libelle': f'{lib} {nomf(r)}', 'compte': r.get('compte'), 'etape': e and e['nom'], 'roles': e['roles'] if e else [], 'pourMoi': bool(e and x.peut(CIRCUITS[t][1], 'v') and _tient_le_role(x, e['roles'], CIRCUITS[t][1])), 'circuit': c})
+            out.append({'type': t, 'id': r['id'], 'libelle': f'{lib} {nomf(r)}', 'compte': r['id'] if t == 'comptes' else r.get('compte'), 'etape': e and e['nom'], 'roles': e['roles'] if e else [], 'pourMoi': bool(e and x.peut(CIRCUITS[t][1], 'v') and _tient_le_role(x, e['roles'], CIRCUITS[t][1])), 'circuit': c})
     return out
 
 
@@ -1070,7 +1098,7 @@ def pdf(titre, sous_titre, sections):
 
 def installer():
     import actions_v3c
-    for nom, f in (('statut_offre', _statut_offre), ('statut_convention', _statut_convention), ('decider_penalite', _decider_penalite), ('traiter_maj', _traiter_maj), ('statut_reclamation', _statut_reclamation), ('repondre', _repondre), ('importer', _importer)):
+    for nom, f in (('statut_offre', _statut_offre), ('statut_convention', _statut_convention), ('decider_penalite', _decider_penalite), ('traiter_maj', _traiter_maj), ('referencer_erp', _referencer_erp), ('statut_reclamation', _statut_reclamation), ('repondre', _repondre), ('importer', _importer)):
         f.origine = S.ACTIONS[nom]; S.ACTIONS[nom] = f
     _vue.origine = S.vue; S.vue = _vue
     _resume_etat.origine = actions_v3c.resume_etat; actions_v3c.resume_etat = _resume_etat
@@ -1079,4 +1107,5 @@ def installer():
     S.PROTEGES['reclamations'] = (set(S.PROTEGES.get('reclamations') or ()) | {'motif', 'correctives'}) if S.PROTEGES.get('reclamations') != '*' else '*'
     for t in ('offres', 'conventions'): S.PROTEGES[t] = set(S.PROTEGES[t]) | {'circuit'}
     S.PROTEGES['conventions'] = set(S.PROTEGES['conventions']) | {'consultation'}; S.PROTEGES['consultations'] = set(S.PROTEGES['consultations']) | {'convention'}
+    S.PROTEGES['comptes'] = set(S.PROTEGES['comptes']) | {'circuit', 'referencement'}
     S.PROTEGES['users'] = (set(S.PROTEGES.get('users') or ()) | {'aeroports'}) if S.PROTEGES.get('users') != '*' else '*'
