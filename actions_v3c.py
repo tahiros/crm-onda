@@ -439,13 +439,13 @@ def abonner_rapport(x, d):
     if cle in ETATS: dest = [u for u in dest if ETATS[cle][1] in S.OBJ and S.ROLES[us[u]['role']][2].get(S.OBJ[ETATS[cle][1]], '').find('l') >= 0]
     if not dest: raise E('Aucun destinataire n’a le droit de consulter cet état.')
     a = x.get('abonnements', d['id']) if d.get('id') else {'id': x.nid('AB'), 'cree': iso(), 'par': x.user['id'], 'envois': []}
-    a.update(etat=cle, nom=ETATS[cle][0] if cle in ETATS else rp['nom'], frequence=f, jour=j, destinataires=dest, format=d.get('format') if d.get('format') in ('Lien', 'Excel') else 'Lien', actif=bool(d.get('actif', True)), prochain=calculs.prochaine_diffusion(f, j)); x.ecrit('abonnements', a); return {'id': a['id'], 'prochain': a['prochain']}
+    a.update(etat=cle, nom=ETATS[cle][0] if cle in ETATS else rp['nom'], frequence=f, jour=j, destinataires=dest, format=d.get('format') if d.get('format') in ('Lien', 'Excel', 'PDF') else 'Lien', actif=bool(d.get('actif', True)), prochain=calculs.prochaine_diffusion(f, j)); x.ecrit('abonnements', a); return {'id': a['id'], 'prochain': a['prochain']}
 
 
 def diffuser(x, a):
     lien = ETATS[a['etat']][2] if a['etat'] in ETATS else '#/rapports/' + a['etat']; r = resume_etat(x, a['etat']) if a['etat'] in ETATS else 'Rapport personnalisé'; per = f'Situation au {jour()[8:]}/{jour()[5:7]}/{jour()[:4]}'
     us = {u['id']: u for u in x.liste('users')}
-    x.ecrit('messages', {'id': x.nid('MSG'), 'compte': None, 'dest': ', '.join(us[u].get('email', '') for u in a['destinataires'] if u in us), 'objet': f'{a["nom"]} : diffusion {a["frequence"].lower()}', 'texte': f'{per}.\n{r}.\n\nOuvrir l’état : {lien}' + ('\nUn export Excel est joint.' if a['format'] == 'Excel' else ''), 'canal': 'E-mail', 'date': iso(), 'statut': 'Simulé', 'lien': lien})
+    x.ecrit('messages', {'id': x.nid('MSG'), 'compte': None, 'dest': ', '.join(us[u].get('email', '') for u in a['destinataires'] if u in us), 'objet': f'{a["nom"]} : diffusion {a["frequence"].lower()}', 'texte': f'{per}.\n{r}.\n\nOuvrir l’état : {lien}' + ('\nUn export Excel est joint.' if a['format'] == 'Excel' else '\nUn export PDF est joint.' if a['format'] == 'PDF' else ''), 'canal': 'E-mail', 'date': iso(), 'statut': 'Simulé', 'lien': lien})
     for u in a['destinataires']: x.notifie(u, f'{a["nom"]} : {r}', lien, 'info')
     a['envois'] = ([{'date': iso(), 'periode': per, 'resume': r, 'destinataires': len(a['destinataires'])}] + a.get('envois', []))[:24]; a['dernier'] = iso(); a['prochain'] = calculs.prochaine_diffusion(a['frequence'], a['jour']); x._auto = True
     try: x.ecrit('abonnements', a)

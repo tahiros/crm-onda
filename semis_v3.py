@@ -79,7 +79,7 @@ def semer(x, pose):
     for k in range(6, 0, -1):
         fin = (T - timedelta(days=30 * (k - 1) + 1)) if k > 1 else T - timedelta(days=1); m = fin.isoformat()[:7]
         for cid, v in A.indices(x, fin.isoformat()).items(): pose(x, 'engagements', {'id': f'EG-{cid}-{m}', 'compte': cid, 'mois': m, **v})
-    semer_b(x, pose); semer_c(x, pose); semer_d(x, pose)
+    semer_b(x, pose); semer_c(x, pose); semer_d(x, pose); semer_f(x, pose)
 
 
 def semer_b(x, pose):
@@ -180,3 +180,37 @@ def semer_d(x, pose):
     for r in x.liste('revues'): r.setdefault('actions', [{'nom': 'Tester une caisse mobile pendant deux mois', 'resp': 'Concessionnaire', 'porteur': 'u1', 'fin': D(-8), 'statut': 'En cours', 'commentaire': 'Matériel commandé', 'piece': None, 'suivi': []}, {'nom': 'Étudier un second point d’encaissement', 'resp': 'ONDA', 'porteur': 'u1', 'fin': D(20), 'statut': 'À faire', 'commentaire': '', 'piece': None, 'suivi': []}]); r.setdefault('statut', 'Partagée'); pose(x, 'revues', r)
     pose(x, 'objectifsPortail', {'id': f'OP-C003-{date.today().year}', 'compte': 'C003', 'annee': date.today().year, 'cible': 150_000_000, 'note': 'Convenu en revue annuelle', 'par': 'u1', 'date': H(-40)})
     for r in x.liste('recos'): r.setdefault('cle', None); r.setdefault('origine', 'Saisie'); r.setdefault('levier', 'Assortiment'); pose(x, 'recos', r)
+
+
+def semer_f(x, pose):
+    """Clôture de la version 3 : motifs et actions correctives des demandes, statut ajouté, bibliothèque de modèles avec versions, périmètre d'aéroports, bilan de campagne, journal de synchronisation."""
+    import json, extensions
+    def maj(t, r): extensions.S.BD.execute('UPDATE rec SET json=? WHERE type=? AND id=?', (json.dumps(r, ensure_ascii=False), t, r['id']))   # met à jour sans déplacer la fiche dans les listes
+    MOTS = [('climatisation', 'Panne ou défaut technique'), ('éclairage', 'Panne ou défaut technique'), ('redevance', 'Écart de facturation'), ('factur', 'Écart de facturation'), ('avenant', 'Document contractuel'), ('prix', 'Prix et affichage'), ('attente', 'Attente et accueil'), ('livraison', 'Accès et logistique'), ('servi', 'Qualité du produit ou du service'), ('horaires', 'Information pratique')]
+    for r in x.liste('reclamations'):
+        r.setdefault('motif', next((m for k, m in MOTS if k in r['objet'].lower()), 'Autre motif')); r.setdefault('correctives', [])
+        if r['id'] == 'R001': r['correctives'] = [{'action': 'Remplacer le groupe de climatisation du local', 'resp': 'u1', 'echeance': D(5), 'statut': 'En cours', 'cree': H(-2), 'par': 'u1', 'suivi': 'Devis accepté, intervention planifiée'}]
+        if r['id'] == 'R003': r['correctives'] = [{'action': 'Mettre en place une astreinte pour l’éclairage des zones commerciales', 'resp': 'u7', 'echeance': D(-2), 'statut': 'À faire', 'cree': H(-8), 'par': 'u1'}]
+        if r['id'] == 'R007': r['correctives'] = [{'action': 'Réserver un créneau de livraison avant 7 h', 'resp': 'u1', 'echeance': D(-18), 'statut': 'Terminée', 'cree': H(-21), 'par': 'u1', 'suivi': 'Créneau en place depuis le 9 décembre', 'maj': H(-18)}]
+        if r['id'] == 'R008' and r['statut'] == 'En instruction': r['statut'] = 'En expertise technique'; r['fil'].append({'date': H(-1), 'par': 'u7', 'texte': 'Statut : En expertise technique', 'public': False, 'systeme': True})
+        maj('reclamations', r)
+    for m in x.liste('modeles'):
+        m.setdefault('usage', []); m.setdefault('versions', []); m.setdefault('brouillon', None); m.setdefault('redacteur', 'u4'); m.setdefault('publiePar', 'u2'); m.setdefault('publieLe', H(-120))
+        if m['id'] == 'M3' and m['version'] == 1: m['versions'] = [{'v': 1, 'objet': 'Attestation d’assurance', 'texte': 'Bonjour,\n\nVotre attestation « {objet} » arrive à échéance. Merci de nous transmettre son renouvellement.', 'jusquAu': H(-40), 'redacteur': 'u4', 'publiePar': 'u2', 'publieLe': H(-200)}]; m['version'] = 2; m['publieLe'] = H(-40); m['motif'] = 'Objet du message plus explicite'
+        if m['id'] == 'M5': m['brouillon'] = {'objet': 'Facture {reference} échue depuis le {echeance}', 'texte': 'Bonjour,\n\nSauf erreur de notre part, la facture {reference} de {montant}, échue le {echeance}, reste à régler pour {societe}. Merci de nous indiquer la date de paiement prévue.\n\n{responsable}', 'par': 'u4', 'date': H(-1), 'motif': 'Rappeler le montant et l’échéance dans le message', 'statut': 'À valider', 'soumis': H(-1)}
+        maj('modeles', m)
+    base = {'usage': [], 'versions': [], 'brouillon': None, 'version': 1, 'statut': 'Publié', 'redacteur': 'u4', 'publiePar': 'u2', 'publieLe': H(-60)}
+    pose(x, 'modeles', {'id': 'M6', 'nom': 'Compte rendu de visite', 'canal': 'Compte rendu', 'objet': 'Visite de {societe} du {date}', 'texte': 'Participants : {contact}, {responsable}\n\nPoints abordés :\n\nDécisions :\n\nActions à mener, responsables et échéances :', **base})
+    pose(x, 'modeles', {'id': 'M7', 'nom': 'Courrier de mise en demeure', 'canal': 'Courrier', 'objet': 'Mise en demeure, facture {reference}', 'texte': '{societe}\nÀ l’attention de {contact}\n\nLe {date}\n\nMadame, Monsieur,\n\nMalgré nos relances, la facture {reference} d’un montant de {montant}, échue le {echeance}, demeure impayée. Nous vous mettons en demeure de la régler sous huit jours.\n\n{responsable}', **{**base, 'usage': ['directeur', 'admin']}})
+    pose(x, 'modeles', {'id': 'M8', 'nom': 'Rappel de rendez-vous', 'canal': 'Notification', 'objet': 'Rendez-vous avec {societe}', 'texte': 'Rappel : rendez-vous avec {contact} ({societe}) à préparer. Dossier : {reference}.', **base})
+    import actions_v3f as F
+    for t, ouvert in (('offres', lambda r: r['statut'] == 'En validation'), ('conventions', lambda r: r['statut'] == 'Validation')):
+        for r in x.liste(t, ouvert): r.setdefault('circuit', F.etapes_de(x, t, r)); maj(t, r)
+    u = x.get('users', 'u7'); u.setdefault('aeroports', ['NDR', 'OUD', 'TNG']); maj('users', u)
+    k = x.get('campagnes', 'K001', False)
+    if k: k.setdefault('bilan', 'Douze demandes d’information, trois leads qualifiés.'); k.setdefault('enseignements', 'Le message envoyé le mardi matin est deux fois plus ouvert que celui du vendredi. Les contacts sans prénom répondent peu.'); k.setdefault('ameliorations', 'Compléter les prénoms manquants avant la prochaine vague. Envoyer le mardi. Proposer une visite de l’espace dans le message.'); maj('campagnes', k)
+    pose(x, 'synchros', {'id': 'SY-demo-0001-u1', 'cle': 'demo-0001-u1', 'user': 'u1', 'type': 'echange', 'prepare': H(-3, 16), 'recu': H(-3, 18), 'essais': 1, 'resume': 'Point sur les travaux de la zone départs', 'statut': 'Réussie', 'message': 'Enregistrée dans l’historique du compte.', 'lien': ''})
+    pose(x, 'synchros', {'id': 'SY-demo-0002-u1', 'cle': 'demo-0002-u1', 'user': 'u1', 'type': 'note', 'prepare': H(-30, 11), 'recu': H(-3, 18), 'essais': 1, 'resume': 'Note de terrain', 'statut': 'Rejetée', 'message': 'Saisie préparée il y a plus de 15 jours : elle n’est plus reprise automatiquement. Ressaisissez-la après vérification.', 'lien': ''})
+    pose(x, 'opps', {'id': 'O013', 'nom': 'Distributeurs automatiques du hall public', 'compte': 'C005', 'aeroport': 'RAK', 'activite': 'Restauration', 'montant': 420000, 'etape': 'Proposition', 'proba': 40, 'cloture': D(-6), 'resp': 'u7', 'besoin': 'Six distributeurs de boissons et d’encas', 'prochaine': 'Relancer la direction du concessionnaire', 'motif': '', 'cree': D(-110), 'espace': None, 'equipe': ['u7'], 'convention': None,
+                     'historique': [{'date': D(-110), 'etape': 'Identification', 'par': 'u7', 'montant': 600000}, {'date': D(-80), 'etape': 'Qualification', 'par': 'u7', 'montant': 600000}, {'date': D(-70), 'etape': 'Proposition', 'par': 'u7', 'montant': 420000}],
+                     'revisions': [{'date': H(-70), 'champ': 'Montant', 'avant': 600000, 'apres': 420000, 'par': 'u7', 'motif': 'Périmètre ramené de neuf à six distributeurs', 'etape': 'Qualification'}, {'date': H(-45), 'champ': 'Date de clôture', 'avant': D(-40), 'apres': D(-20), 'par': 'u7', 'motif': 'Décision repoussée par le client', 'etape': 'Proposition'}, {'date': H(-21), 'champ': 'Date de clôture', 'avant': D(-20), 'apres': D(-6), 'par': 'u7', 'motif': 'Attente de l’accord du siège', 'etape': 'Proposition'}]})

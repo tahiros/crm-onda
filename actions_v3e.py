@@ -514,7 +514,7 @@ def decider_reprise(x, d):
     interne(x); lot = x.get('reprises', d['id'])
     if lot['statut'] != 'À valider': raise E('Ce lot a déjà reçu sa décision.')
     if lot['par'] == x.user['id']: raise E('Celui qui prépare un lot ne le valide pas lui-même.', 403)
-    x.exige(lot['type'], 'v'); ok = d.get('decision') == 'Valider'
+    x.exige('conventions' if lot['type'] == 'garanties' else lot['type'], 'v'); ok = d.get('decision') == 'Valider'
     if not ok and not texte(d.get('commentaire')): raise E('Motivez le rejet.')
     if ok:
         aut = x.get('users', lot['par']); y = S.Ctx(aut); y.change = x.change; r = S.ACTIONS['importer'](y, {'type': lot['type'], 'lignes': lot['lignes']}); lot.update(statut='Intégré', integres=r['acceptes'], rejets=r['rejets'][:200])

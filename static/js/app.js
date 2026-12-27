@@ -1,7 +1,7 @@
 import { EXT, S, A, L, e, charger, get, post, toast, surRendu, by, peut, faire, dh, btn, mnt, form, creer, fermer, tab, dl, pill, montrerMdp } from './noyau.js';
-import relation from './relation.js'; import dev from './developpement.js'; import expl from './exploitation.js'; import analyse from './analyse.js'; import plate from './plateforme.js'; import { PORTAIL, portail } from './portail.js'; import { pilotage } from './pilotage.js'; import v3 from './v3.js'; import param from './v3param.js'; import v3dev from './v3dev.js'; import './v3ops.js'; import './v3mkt.js'; import plat, { PX } from './v3plat.js';
-const R = { ...relation, ...dev, ...expl, ...analyse, ...plate, pilotage, ...v3, ...param, ...v3dev, ...plat };
-export const NAV = [['Pilotage', [['A1', 'accueil', 'Accueil'], ['A2', 'performance', 'Performance des ventes', 'performance'], ['A3', 'objectifs', 'Objectifs et prévisions', 'ventes'], ['A4', 'rapports', 'Rapports', 'activites'], ['A5', 'pilotage', 'Pilotage des concessions', 'performance'], ['A6', 'cibles', 'Déclinaison et prévisions', 'ventes']]],
+import relation from './relation.js'; import dev from './developpement.js'; import expl from './exploitation.js'; import analyse from './analyse.js'; import plate from './plateforme.js'; import { PORTAIL, portail } from './portail.js'; import { pilotage } from './pilotage.js'; import v3 from './v3.js'; import param from './v3param.js'; import v3dev from './v3dev.js'; import './v3ops.js'; import './v3mkt.js'; import plat, { PX } from './v3plat.js'; import fin from './v3fin.js';
+const R = { ...relation, ...dev, ...expl, ...analyse, ...plate, pilotage, ...v3, ...param, ...v3dev, ...plat, ...fin };
+export const NAV = [['Pilotage', [['A1', 'accueil', 'Accueil'], ['A2', 'performance', 'Performance des ventes', 'performance'], ['A3', 'objectifs', 'Objectifs et prévisions', 'ventes'], ['A4', 'rapports', 'Rapports', 'activites'], ['A5', 'pilotage', 'Pilotage des concessions', 'performance'], ['A6', 'cibles', 'Déclinaison et prévisions', 'ventes'], ['A7', 'etats', 'États de reporting', 'activites'], ['A8', 'synthese', 'Synthèse par rôle', 'comptes']]],
 ['Relation', [['B1', 'comptes', 'Comptes', 'comptes'], ['B2', 'contacts', 'Contacts', 'comptes'], ['B3', 'activites', 'Agenda et tâches', 'activites'], ['B4', 'reclamations', 'Demandes et réclamations', 'reclamations'], ['B5', 'portefeuille', 'Portefeuille', 'comptes'], ['B6', 'messagerie', 'Messagerie', 'activites'], ['B7', 'qualite', 'Qualité des données', 'comptes'], ['B8', 'conversations', 'Conversations du portail', 'activites'], ['B9', 'documents', 'Documents', 'activites']]],
 ['Développement', [['C1', 'leads', 'Leads', 'ventes'], ['C2', 'opps', 'Opportunités', 'ventes'], ['C3', 'offres', 'Offres et devis', 'ventes'], ['C4', 'espaces', 'Espaces et carte', 'espaces'], ['C5', 'consultations', 'Consultations', 'ventes']]],
 ['Exploitation', [['D1', 'conventions', 'Conventions', 'conventions'], ['D2', 'declarations', 'Déclarations de CA', 'declarations'], ['D3', 'controles', 'Contrôles', 'conventions'], ['D4', 'penalites', 'Pénalités', 'conventions']]],
@@ -76,4 +76,13 @@ async function rafraichir() {
   try { const { v } = await get('/api/pouls'); if (pouls === null) pouls = v; else if (v !== pouls) { const av = poids(); await charger(); pouls = v; if (poids() !== av) dessiner() } } catch { /* serveur injoignable : on réessaiera */ } finally { enCours = false }
 }
 setInterval(rafraichir, 45000); document.addEventListener('visibilitychange', () => { if (!document.hidden) rafraichir() }); addEventListener('focus', rafraichir);
-(async () => { try { await charger(); get('/api/pouls').then(r => { pouls = r.v }).catch(() => { }); if (S.doitChanger) return premierMdp(); if (S.moi.compte && !location.hash.startsWith('#/portail')) location.hash = '#/portail/accueil'; dessiner() } catch (x) { if (x.code === 401) porte(); else app.innerHTML = `<p class="charge">${e(x.message)}</p>` } })();
+// Sans réseau, la coque gardée par le service de cache s'ouvre quand même : le terminal affiche alors la trousse hors ligne.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+(async () => {
+  try {
+    await charger(); get('/api/pouls').then(r => { pouls = r.v }).catch(() => { }); if (S.doitChanger) return premierMdp(); if (S.moi.compte && !location.hash.startsWith('#/portail')) location.hash = '#/portail/accueil'; dessiner();
+    if (!S.moi.compte) import('./horsligne.js').then(h => { const t = h.etatTrousse(); if (t.saisies && (!t.presente || t.user === S.moi.id)) toast(`${t.saisies} saisie(s) préparée(s) hors ligne attendent leur transmission : ouvrez « Mobile terrain ».`, 'a') })
+  } catch (x) {
+    if (x.code === 401) porte(); else if (x.reseau) { const h = await import('./horsligne.js'); h.ouvrirHorsLigne(app) } else app.innerHTML = `<p class="charge">${e(x.message)}</p>`
+  }
+})();

@@ -971,9 +971,15 @@ class H(http.server.BaseHTTPRequestHandler):
                 if securite.MODE == 'securise' and securite.doit_changer(BD, u['id']): raise Erreur('Changez d’abord votre mot de passe.', 403)
                 if p == ['api', 'export']:
                     if x.ext: raise Erreur('Export réservé aux équipes internes.', 403)
-                    refus = actions_v3e.controler_export(x, d.get('objet'), max(0, len(d['lignes']) - 1), d['titre'])
+                    sec = [q for q in d['sections'] if isinstance(q, dict)][:20] if isinstance(d.get('sections'), list) else None; fmt = 'PDF' if d.get('format') == 'pdf' else 'Excel'
+                    if not sec and not (isinstance(d.get('lignes'), list) and d['lignes']): raise Erreur('Rien à exporter.')
+                    sec = sec or [{'titre': '', 'colonnes': d['lignes'][0], 'lignes': d['lignes'][1:]}]; prop = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else str('' if v is None else v)[:400]
+                    sec = [{'titre': str(q.get('titre') or '')[:150], 'note': str(q.get('note') or '')[:200], 'colonnes': [str(c)[:60] for c in q.get('colonnes') or []], 'lignes': [[prop(v) for v in (list(r) + [''] * 60)[:len(q.get('colonnes') or [])]] for r in (q.get('lignes') or []) if isinstance(r, list)]} for q in sec]
+                    refus = actions_v3e.controler_export(x, d.get('objet'), sum(len(q['lignes']) for q in sec), d['titre'], fmt)
                     if refus: raise Erreur(*refus)
-                    return s.rep(200, xlsx(d['titre'], d['lignes']), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                    if fmt == 'PDF': import actions_v3f; return s.rep(200, actions_v3f.pdf(str(d['titre'])[:120], str(d.get('sousTitre') or f'Situation au {date.today():%d/%m/%Y}')[:200], sec), 'application/pdf')
+                    plat = sec[0]['colonnes'] and [sec[0]['colonnes']] + sec[0]['lignes'] if len(sec) == 1 else [r for q in sec for r in ([[q['titre']], q['colonnes']] + q['lignes'] + [[]])]
+                    return s.rep(200, xlsx(d['titre'], plat or [['Aucune ligne']]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 BD.execute('BEGIN'); res = None
                 if p[:2] == ['api', 'action'] and p[2] in ACTIONS: res = ACTIONS[p[2]](x, d)
                 elif p[:2] == ['api', 'rec'] and m == 'POST' and len(p) == 3: res = {'id': creer(x, p[2], d)['id']}

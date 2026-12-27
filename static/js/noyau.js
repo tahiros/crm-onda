@@ -31,7 +31,7 @@ export const uniq = l => [...new Set(l)].filter(x => x != null && x !== '').sort
 
 // ---- serveur ----
 async function req(m, u, c) {
-  let r; try { r = await fetch(u, { method: m, headers: c ? { 'Content-Type': 'application/json' } : {}, body: c && JSON.stringify(c) }) } catch { throw new Error('Le serveur local ne répond plus. Relancez-le, puis rechargez la page.') }
+  let r; try { r = await fetch(u, { method: m, headers: c ? { 'Content-Type': 'application/json' } : {}, body: c && JSON.stringify(c) }) } catch { const x = new Error('Le serveur ne répond pas. Vérifiez le réseau ou relancez le serveur, puis rechargez la page.'); x.reseau = true; throw x }
   const j = await r.json().catch(() => ({})); if (!r.ok) { if (r.status === 401 && S.moi && !u.startsWith('/api/connexion')) { S.moi = null; location.reload() } const x = new Error(j.erreur || 'Erreur du serveur'); x.code = r.status; throw x } return j
 }
 export const get = u => req('GET', u);
@@ -70,7 +70,7 @@ export function liste(def) {
   if (s.tri) { const c = def.cols.find(c => c.l === s.tri[0]); if (c) { const g = c.t || (x => texte(c.f(x))); r = [...r].sort((a, b) => { const u = g(a), v = g(b); return (typeof u === 'number' && typeof v === 'number' ? u - v : String(u ?? '').localeCompare(String(v ?? ''), 'fr', { numeric: true })) * s.tri[1] }) } }
   def.vue = r; const np = Math.max(1, Math.ceil(r.length / P)); s.p = Math.min(s.p, np - 1); const pg = r.slice(s.p * P, s.p * P + P), vues = lireVues(def.id);
   return `<div data-liste="${def.id}"><div class="filtres"><input type="search" data-lq="${def.id}" value="${e(s.q)}" placeholder="Filtrer la liste" aria-label="Filtrer la liste">${(def.filtres || []).map(f => `<select data-lf="${f.k}" data-id="${def.id}" aria-label="${e(f.l)}"><option value="">${e(f.l)} : tous</option>${uniq(def.rows.map(x => f.v ? f.v(x) : x[f.k])).map(o => `<option ${s.f[f.k] === String(o) ? 'selected' : ''} value="${e(o)}">${e(f.n ? f.n(o) : o)}</option>`).join('')}</select>`).join('')}
-  <select data-lvue="${def.id}" aria-label="Vues enregistrées"><option value="">Vues enregistrées</option>${vues.map((v, i) => `<option value="${i}">${e(v.nom)}</option>`).join('')}<option value="+">Enregistrer cette vue…</option></select>${btn('Exporter en Excel', 'exp-liste', { id: def.id })}</div>
+  <select data-lvue="${def.id}" aria-label="Vues enregistrées"><option value="">Vues enregistrées</option>${vues.map((v, i) => `<option value="${i}">${e(v.nom)}</option>`).join('')}<option value="+">Enregistrer cette vue…</option></select>${btn('Exporter en Excel', 'exp-liste', { id: def.id })}${btn('Exporter en PDF', 'exp-liste', { id: def.id, f: 'pdf' })}</div>
   <div class="c nu">${pg.length ? `<div class="tw"><table><thead><tr>${def.cols.map(c => `<th ${c.num ? 'class="num"' : ''} ${s.tri?.[0] === c.l ? `aria-sort="${s.tri[1] > 0 ? 'ascending' : 'descending'}"` : ''}>${c.l ? `<button data-ltri="${e(c.l)}" data-id="${def.id}">${e(c.l)}${s.tri?.[0] === c.l ? (s.tri[1] > 0 ? ' ↑' : ' ↓') : ''}</button>` : '<span class="sr">Actions</span>'}</th>`).join('')}</tr></thead><tbody>${pg.map(x => `<tr>${def.cols.map(c => `<td ${c.num ? 'class="num"' : ''}>${c.f(x) ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : vide(def.vide || 'Aucun résultat. Modifiez les filtres.')}
   <div class="pied"><span>${n0(r.length)} élément${r.length > 1 ? 's' : ''}</span>${np > 1 ? `<span>${btn('Précédent', 'pg', { id: def.id, d: -1 }, 's')} Page ${s.p + 1} sur ${np} ${btn('Suivant', 'pg', { id: def.id, d: 1 }, 's')}</span>` : ''}</div></div></div>`;
 }
@@ -80,12 +80,13 @@ document.addEventListener('change', ev => {
   const t = ev.target; if (t.dataset.lf) { const s = LS[t.dataset.id]; s.f[t.dataset.lf] = t.value; s.p = 0; redess(t.dataset.id) }
   if (t.dataset.lvue) { const id = t.dataset.lvue, v = lireVues(id); if (t.value === '+') { t.value = ''; form({ titre: 'Enregistrer cette vue', champs: [{ k: 'nom', l: 'Nom de la vue', req: 1, lg: 1 }, ...(peut('activites', 'm') ? [{ k: 'partage', l: 'Partager cette vue avec les équipes internes', type: 'case' }] : [])], ok: async x => { await faire('enregistrer_vue', { liste: id, nom: x.nom, etat: LS[id], partage: !!x.partage }); toast('Vue enregistrée') } }) } else if (t.value !== '') { LS[id] = structuredClone(v[+t.value].s); redess(id) } }
 });
-export async function exporter(titre, lignes, objet = 'rapports') { const r = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titre, lignes, objet }) }); if (!r.ok) return toast((await r.json()).erreur, 'r'); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = titre.replace(/[^\p{L}\d ]/gu, ' ').trim() + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); toast('Export Excel prêt') }
+// `opt.format: 'pdf'` produit un PDF ; `opt.sections` porte plusieurs tableaux (titre, colonnes, lignes, note) au lieu d'un seul.
+export async function exporter(titre, lignes, objet = 'rapports', opt = {}) { const pdf = opt.format === 'pdf', r = await fetch('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titre, lignes, objet, ...opt }) }); if (!r.ok) return toast((await r.json()).erreur, 'r'); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = titre.replace(/[^\p{L}\d ]/gu, ' ').trim() + (pdf ? '.pdf' : '.xlsx'); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3); toast(pdf ? 'Export PDF prêt' : 'Export Excel prêt'); return true }
 
 // ---- actions déléguées ----
 export const A = {
   'pg': d => { LS[d.id].p = Math.max(0, LS[d.id].p + +d.d); redess(d.id) },
-  'exp-liste': d => { const f = DEF[d.id]; const g = c => x => c.t && typeof c.t(x) === 'number' ? c.t(x) : texte(c.f(x)); return exporter(f.titre || d.id, [f.cols.map(c => c.l), ...f.vue.map(x => f.cols.map(c => g(c)(x)))], f.objet || (Array.isArray(S.d[d.id]) ? d.id : 'rapports')) },
+  'exp-liste': d => { const f = DEF[d.id]; const g = c => x => c.t && typeof c.t(x) === 'number' ? c.t(x) : texte(c.f(x)); return exporter(f.titre || d.id, [f.cols.map(c => c.l), ...f.vue.map(x => f.cols.map(c => g(c)(x)))], f.objet || (Array.isArray(S.d[d.id]) ? d.id : 'rapports'), d.f === 'pdf' ? { format: 'pdf' } : {}) },
   'fermer': () => fermer(), 'imprimer': () => print(),
   'tableau': (d, el) => { const f = el.closest('.fig'); f.querySelector('.fg').hidden ^= 1; f.querySelector('.ft').hidden ^= 1; el.textContent = f.querySelector('.ft').hidden ? 'Voir les chiffres' : 'Voir le graphique' }
 };
