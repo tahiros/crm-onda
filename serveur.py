@@ -493,8 +493,8 @@ def creer_recla(x, d, canal, public=False):
     pr = d.get('priorite') if d.get('priorite') in ('Haute', 'Moyenne', 'Basse') else 'Moyenne'; p = x.get('pdvs', d['pdv'], False) if d.get('pdv') else None; c = p['compte'] if p else d.get('compte')
     if not (d.get('objet') or '').strip(): raise Erreur('Indiquez l’objet de la demande.')
     n = 210 + len(x.liste('reclamations')); a = p['aeroport'] if p else d.get('aeroport')
-    resp = 'u3' if d.get('categorie') == 'Facturation' else 'u7' if a in ('TNG', 'FEZ', 'NDR', 'OUD') else 'u1'
-    r = {'id': x.nid('R'), 'ref': f'REC-{date.today().year}-{n}', 'compte': c, 'pdv': p['id'] if p else None, 'aeroport': a, 'canal': canal, 'categorie': d.get('categorie') or 'Demande d’information', 'objet': d['objet'][:160], 'description': (d.get('description') or '')[:4000], 'priorite': pr, 'statut': 'Ouverte', 'recue': iso(), 'premiereReponse': None, 'resolue': None, 'delais': x.get('params', 'general')['sla'][pr], 'resp': resp, 'escalade': False, 'passager': None, 'fil': [{'date': iso(), 'par': x.user['nom'] if x.user else 'Passager', 'texte': (d.get('description') or d['objet'])[:4000], 'public': True}], 'satisfaction': None, 'penalite': d.get('penalite')}
+    resp = actions_v3.resp_reclamation(x, d.get('categorie') or 'Demande d’information', a)
+    r = {'id': x.nid('R'), 'ref': f'REC-{date.today().year}-{n}', 'compte': c, 'pdv': p['id'] if p else None, 'aeroport': a, 'canal': canal, 'categorie': d.get('categorie') or 'Demande d’information', 'objet': d['objet'][:160], 'description': (d.get('description') or '')[:4000], 'priorite': pr, 'statut': 'Ouverte', 'recue': iso(), 'premiereReponse': None, 'resolue': None, 'delais': actions_v3.delais(x, d.get('categorie') or 'Demande d’information', pr, a), 'resp': resp, 'escalade': False, 'passager': None, 'fil': [{'date': iso(), 'par': x.user['nom'] if x.user else 'Passager', 'texte': (d.get('description') or d['objet'])[:4000], 'public': True}], 'satisfaction': None, 'penalite': d.get('penalite')}
     if public: r['passager'] = {'nom': (d.get('nom') or 'Passager')[:80], 'email': (d.get('email') or '')[:120], 'ticket': (d.get('ticket') or '')[:40]}
     x.ecrit('reclamations', r); x.message('M2', c, {'reference': r['ref'], 'objet': r['objet']}, '#/reclamations/' + r['id'], dest=r['passager']['email'] if public else None); x.notifie(resp, f'Nouvelle demande {r["ref"]} : {r["objet"]}', '#/reclamations/' + r['id'], 'action'); return r
 
@@ -703,6 +703,7 @@ def lancer_regles(x, d=None):
         e = {}
         for f in x.liste('factures', lambda f: f['paye'] < f['ttc'] and f['echeance'] <= dans(-S('RG8'))): e.setdefault(f['compte'], []).append(f)
         for c, l in e.items(): n += x.notifie(cs[c]['resp'], f'{cs[c]["nom"]} : {len(l)} facture(s) échue(s)', '#/comptes/' + c + '/finances', 'alerte', 'RG8' + c + str(len(l)))
+    n += actions_v3.cycle(x)
     return {'declenchements': int(n)}
 
 @action
@@ -835,6 +836,7 @@ def creer(x, t, r):
     if t == 'conventions': n = nouvelle_convention(x, r['compte'], r['objet'], r['aeroport'], r['activite'], r.get('espace'), 0); n['debut'] = r['debut']; n['fin'] = r['fin']; n['conditions'][0]['effet'] = r['debut']; return x.ecrit(t, n)
     if t == 'campagnes': r.update(statut='Planifiée', stats=None, envois=[], resp=x.user['id'])
     if t == 'objectifs': r.update(statut='À valider', versions=[], justification='', unite='MAD', resp=x.user['id'])
+    if t == 'leads' and not r.get('resp'): r['resp'] = actions_v3.resp_lead(x, r)
     r.setdefault('resp', x.user['id']); return x.ecrit(t, r)
 
 def modifier(x, t, i, m):
@@ -908,6 +910,9 @@ class H(http.server.BaseHTTPRequestHandler):
                     sur = d['mime'] if d['mime'] in ('application/pdf', 'image/png', 'image/jpeg', 'image/webp') else 'application/octet-stream'
                     from urllib.parse import quote
                     return s.rep(200, open(os.path.join(FICH, d['id']), 'rb').read(), sur, Content_Disposition=("inline" if sur != 'application/octet-stream' else 'attachment') + "; filename*=UTF-8''" + quote(d['nom']))
+                for f in extensions.LECTURES:
+                    r = f(x, p, s)
+                    if r is not None: return r
                 return s.rep(404, {'erreur': 'Inconnu'})
         f = 'index.html' if p == '/' else 'reclamation.html' if p.startswith('/r/') else p.lstrip('/'); base = os.path.join(ICI, 'static'); c = os.path.realpath(os.path.join(base, f))
         if not c.startswith(os.path.realpath(base) + os.sep) or not os.path.isfile(c): return s.rep(404, {'erreur': 'Page introuvable'})
@@ -975,6 +980,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 if BD.in_transaction: BD.execute('ROLLBACK')
                 if os.environ.get('CRM_DEBUG'): import traceback; traceback.print_exc()
                 s.rep(400, {'erreur': 'Données incomplètes ou invalides.'})
+
+import extensions
+extensions.installer(sys.modules[__name__])
+import actions_v3
 
 class Serveur(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True; allow_reuse_address = os.name != 'nt'
 def _err(s, *a):
