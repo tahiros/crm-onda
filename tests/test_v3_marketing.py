@@ -103,4 +103,28 @@ class Revues(Serveur):
         s.assertTrue(any('Engagement de revue en retard' in q['texte'] for q in c.etat()['notifications']))
 
 
+class Regles(Serveur):
+    def conf(s, c, k): return next(q for q in c.etat()['config'] if q['id'] == k)['v']
+    def deployer(s, cle, valeur):
+        a, d = s.client('u6'), s.client('u2'); i = a.action('proposer_config', cle=cle, valeur=valeur, motif='essai')[1]['res']['id']; r = a.action('tester_changement', id=i)[1]['res']
+        if r['reussi']: s.assertEqual(d.action('valider_changement', id=i)[0], 200); s.assertEqual(a.action('deployer_changement', id=i)[0], 200)
+        return r
+    def test_scenarios_de_relance_controles_puis_appliques(s):
+        a = s.client('u6'); v = s.conf(a, 'relances'); mauvais = {**v, 'scenarios': [{**v['scenarios'][0], 'ton': 'Bonjour {prenom}'}] + v['scenarios'][1:]}
+        s.assertFalse(s.deployer('relances', mauvais)['reussi'], 'un champ inconnu dans le message est refusé à l’essai'); s.assertFalse(s.deployer('relances', {**v, 'scenarios': [{**q, 'jours': 7} for q in v['scenarios']]})['reussi'])
+        avant = [q for q in s.client('u1').action('creances_a_relancer')[1]['res'] if not q['exclusion']]; r = s.deployer('relances', {**v, 'montantMin': 400000}); s.assertTrue(r['reussi']); s.assertIn('facture(s) à relancer', r['impact'][0])
+        apres = [q for q in s.client('u1').action('creances_a_relancer')[1]['res'] if not q['exclusion']]; s.assertLess(len(apres), len(avant)); s.assertTrue(all(q['reste'] >= 400000 for q in apres))
+    def test_calendrier_et_comparabilite(s):
+        a = s.client('u6'); cal = s.conf(a, 'calendrier'); s.assertFalse(s.deployer('calendrier', cal + [{'nom': 'Treizième mois', 'mois': [13]}])['reussi']); s.assertTrue(s.deployer('calendrier', cal + [{'nom': 'Aïd et fêtes', 'mois': [3, 6]}])['reussi'])
+        s.assertIn('Aïd et fêtes', [q['nom'] for q in s.client('u1').action('saisonnalite')[1]['res']['calendrier']])
+        k = s.conf(a, 'comparabilite'); s.assertFalse(s.deployer('comparabilite', {**k, 'ecartVariation': 0})['reussi']); p = next(p for p in a.etat()['pdvs'] if p['statut'] == 'Ouvert' and p['activite'] == 'Duty free'); n0 = s.client('u1').action('comparables', pdv=p['id'])[1]['res']['sur']
+        r = s.deployer('comparabilite', {**k, 'surfaceTolerance': 5}); s.assertTrue(r['reussi'] and 'sans implantation comparable' in r['impact'][0]); s.assertLess(s.client('u1').action('comparables', pdv=p['id'])[1]['res']['sur'], n0)
+    def test_baisse_des_ventes_signalee_au_responsable(s):
+        a = s.client('u6'); k = s.conf(a, 'comparabilite'); s.assertTrue(s.deployer('comparabilite', {**k, 'ecartVariation': 3})['reussi']); a.action('lancer_regles')
+        v = s.client('u1').action('variations')[1]['res']; b = [q for q in v['points'] if q['nature'] == 'Baisse']; s.assertTrue(b, 'le jeu de données contient au moins une baisse de plus de 3 %'); e = a.etat(); cs = {c['id']: c for c in e['comptes']}
+        for q in b:
+            r = cs[q['compte']].get('resp')
+            if r: s.assertTrue(any(n['id'].startswith('N-BAISSE' + q['pdv']) and n['pour'] == r for n in s.client(r).etat()['notifications']), q)
+
+
 if __name__ == '__main__': unittest.main()

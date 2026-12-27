@@ -53,6 +53,33 @@ V3 = {  # exigence : (statut, écran, note)
     '09.02.003': (SIM, 'C3', 'Référence ERP sur chaque prestation, contrôlée avant envoi ; ERP simulé'), '09.03.001': (OK, 'F6', 'Barèmes par période, site et catégorie de client'),
     '09.05.002': (OK, 'C3', 'Lignes, quantités, prix, remise et montant comparés, motif et auteur'), '09.06.002': (OK, 'C3', 'Contrôles bloquants, pièce de dérogation exigée'),
     '09.08.002': (SIM, 'C3', 'Devis transmis à l’ERP avec références et statut ; ERP simulé'), '09.08.003': (SIM, 'C3', 'Refus d’un second devis pour le même client et le même objet'),
+    # --- lot 3 : exploitation
+    '10.02.002': (OK, 'D1', 'Avenants de conditions, de durée et de périmètre (surface, espace, activité, modalités)'), '10.03.002': (OK, 'D1', 'Périodicité, base de calcul, échéance, indexation et prochaines périodes'),
+    '10.03.003': (OK, 'D1', 'Clauses reprises du modèle, figées après validation'), '10.04.001': (OK, 'D1', 'Contractant, facturé, payeur, bénéficiaire, exploitant, enseigne'),
+    '10.06.002': (OK, 'D1', 'Constitution, renouvellement, mobilisation, reconstitution, mainlevée'), '10.07.002': (OK, 'D1', 'Agréments exigés par activité, contrôle des pièces, demande de renouvellement'),
+    '10.07.003': (OK, 'D1', 'Tâche et notification avant expiration, délai paramétrable'), '10.08.003': (SIM, 'D1', 'Circuit de signature et empreinte du document ; prestataire de signature simulé'),
+    '10.10.002': (OK, 'D1', 'Constat point par point, comparé à l’entrée, remise en état demandée'), '10.10.003': (OK, 'D1', 'Statuts datés et notifiés'),
+    '10.11.002': (OK, 'D3', 'Visites planifiées, annulées avec motif, vues par le concessionnaire'), '10.11.003': (OK, 'D3', 'Délais de correction paramétrables, suivi des actions'),
+    '11.03.001': (OK, 'A5', 'Format, référentiel, périodes et montants, essai à blanc d’un lot'), '11.03.002': (OK, 'A5', 'Annulations et retours anormaux en plus des manques et décrochages'),
+    '12.08.002': (OK, 'F6', 'Questionnaires par population et catégorie de demande'), '12.08.003': (OK, 'B4', 'Notes par question, taux de réponse, motifs d’insatisfaction'),
+    '12.09.001': (OK, 'B4', 'Évolution mensuelle, répartition par axe, diffusion programmée'), '12.10.001': (OK, 'B4', 'Pièce jointe, ticket, date d’achat, QR par terminal'),
+    '08.07.001': (OK, 'A3', 'Diffusion programmée des états'), '16.05.003': (OK, 'A4', 'Diffusion hebdomadaire ou mensuelle, lien ou export joint ; envoi simulé'),
+    # --- lot 4 : marketing et performance
+    '13.01.002': (OK, 'E1', 'Critères de comportement : échanges, participations, réponses, évolution du CA'), '13.01.003': (OK, 'E1', 'Segments statiques ou actualisables, exécutions datées avec volumes'),
+    '13.02.001': (OK, 'E1', 'Listes tirées d’un segment, ajustées par interlocuteur, organisation ou prospect'), '13.03.002': (OK, 'E1', 'Plan de préparation : tâches, approbation, jalon, responsables'),
+    '13.03.003': (OK, 'E1', 'Statuts, suspension motivée, journal des décisions'), '13.04.002': (OK, 'E1', 'Champs personnalisés, aperçu, approbation par un tiers'),
+    '13.04.003': (SIM, 'E1', 'Retours et suites par destinataire ; plateforme d’envoi simulée, retours saisis'), '13.05.001': (SIM, 'E1', 'Audience en masse depuis les factures, règles paramétrables ; ERP simulé'),
+    '13.05.002': (SIM, 'E1', 'Rappel préventif et relances après échéance, messages et responsables par scénario ; ERP simulé'), '13.05.003': (SIM, 'E1', 'Réponses suivies ; paiements, contestations et engagements écartent la relance ; ERP simulé'),
+    '13.06.002': (OK, 'E1', 'Messages, attentes, conditions de sortie, fréquence maximale ; envois simulés'), '13.06.003': (OK, 'E1', 'État des parcours, anomalies de diffusion, suspension motivée'),
+    '13.07.001': (OK, 'B2', 'Canaux, thèmes et restrictions, par contact et par organisation'), '13.09.003': (OK, 'E2', 'Par organisation, segment et période'),
+    '13.10.001': (OK, 'E1', 'Comparaison des campagnes, diffusion programmée'),
+    '14.01.003': (OK, 'C4', 'Aéroport, terminal, zone, espace, sous la carte'), '14.02.001': (SIM, 'A2', 'Familles réelles ; détail par article simulé, COSMOS ne remontant ici que les familles'),
+    '14.02.003': (OK, 'A2', 'Un même produit comparé entre aéroports ou points de vente, sur deux années'), '14.03.003': (OK, 'A2', 'Hausses, baisses, ruptures, écart au budget, alerte au responsable, seuil paramétrable'),
+    '14.04.001': (SIM, 'A2', 'Mois et périodes commerciales calculés ; profil par jour simulé'), '14.04.002': (OK, 'A2', 'CA, quantités et composition, à périmètre constant ou courant'),
+    '14.04.003': (OK, 'A2', 'Pics et creux repris dans les recommandations et la synthèse de revue'), '14.06.001': (OK, 'F6', 'Critères de comparabilité paramétrables'),
+    '14.07.002': (OK, 'A2', 'Par point de vente et par famille, à 3 mois, erreur constatée affichée'), '14.07.004': (OK, 'A2', 'Rang, écart au groupe, évolution sur quatre trimestres, carte'),
+    '14.08.001': (OK, 'A2', 'Recommandations calculées : assortiment, panier, saison, surface'), '14.09.001': (OK, 'A2', 'Synthèse générée : tendances, produits, saison, rang, faits marquants'),
+    '14.10.002': (OK, 'A2', 'Avancement, retards, commentaires, pièces, porteur prévenu'), '14.10.003': (OK, 'A2', 'Avant et après face à des témoins, limite de l’estimation indiquée'),
 }
 if __name__ == '__main__':
     R = json.load(open(F, encoding='utf-8')); vus = set()

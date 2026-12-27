@@ -16,6 +16,22 @@ X.CONFIG.update({
 X.NOUVEAUX.update({'listes': 'marketing', 'relances': 'marketing', 'parcours': 'marketing'})
 
 
+def _essai_relances(x, v, ctl, impact):
+    sc = v.get('scenarios') if isinstance(v, dict) else None; ok = isinstance(sc, list) and sc and all(s.get('id') and s.get('nom') and isinstance(s.get('jours'), (int, float)) and s.get('ton') for s in sc); ctl(ok, 'Chaque scénario a un code, un nom, un délai en jours et un message')
+    if not ok: return
+    ctl(len({s['id'] for s in sc}) == len(sc) and len({s['jours'] for s in sc}) == len(sc), 'Aucun code ni délai en double'); ctl(all(set(re.findall(r'\{(\w+)\}', s['ton'])) <= {'reference', 'montant', 'echeance', 'societe'} for s in sc), 'Les messages n’emploient que les champs {reference}, {montant}, {echeance} et {societe}')
+    ctl(all(s.get('resp', 'responsable') == 'responsable' or (str(s['resp']).startswith('role:') and s['resp'][5:] in S.ROLES) for s in sc), 'Le destinataire interne est le responsable du compte ou un profil existant'); ctl(isinstance(v.get('joursEntre'), (int, float)) and v['joursEntre'] >= 1 and isinstance(v.get('montantMin'), (int, float)) and v['montantMin'] >= 0, 'Le délai entre deux relances et le montant minimal sont des nombres positifs')
+    n0 = len([q for q in encours(x) if not q['exclusion']]); n1 = len([q for q in _encours(x, v) if not q['exclusion']])
+    impact.append(f'{n1} facture(s) à relancer avec ces règles, contre {n0} aujourd’hui')
+
+
+X.ESSAIS.update({
+ 'relances': _essai_relances,
+ 'calendrier': lambda x, v, ctl, impact: (ctl(isinstance(v, list) and all(p.get('nom') and isinstance(p.get('mois'), list) and p['mois'] and all(isinstance(m, int) and 1 <= m <= 12 for m in p['mois']) for p in v), 'Chaque période a un nom et des mois de 1 à 12'), ctl(isinstance(v, list) and len({p.get('nom') for p in v}) == len(v), 'Aucun nom de période en double')),
+ 'comparabilite': lambda x, v, ctl, impact: (ctl(isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) and v[k] >= 0 for k in ('surfaceTolerance', 'ancienneteMois', 'ecartVariation')), 'Tolérance de surface, ancienneté et seuil de variation sont des nombres positifs'), ctl(isinstance(v, dict) and 1 <= (v.get('ecartVariation') or 0) <= 100, 'Le seuil de variation est compris entre 1 et 100 %'), impact.append(f'{sum(1 for p in x.liste("pdvs") if p["statut"] == "Ouvert" and not _pairs(x, p, v))} point(s) de vente ouverts resteraient sans implantation comparable') if isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) for k in ('surfaceTolerance', 'ancienneteMois')) else None),
+})
+
+
 # ================================================================== segments : comportement, statique ou actualisable (13.01)
 COMPORTEMENT = {'engagement': 'Indice d’engagement', 'echanges90': 'Échanges sur 90 jours', 'participations': 'Participations à des événements', 'reponsesCampagnes': 'Réponses aux campagnes', 'evolutionCA': 'Évolution du CA sur un an (%)', 'retards': 'Déclarations en retard sur 6 mois', 'demandesOuvertes': 'Demandes ouvertes', 'joursSansEchange': 'Jours depuis le dernier échange', 'caM2': 'CA par m² sur 12 mois'}
 
@@ -228,9 +244,12 @@ def retour_campagne(x, d):
 
 
 # ================================================================== relances de créances (13.05)
-def encours(x, le=None):
+def encours(x, le=None): return _encours(x, cfg(x, 'relances'), le)
+
+
+def _encours(x, k, le=None):
     """Factures à relancer selon les scénarios, avec les motifs d'exclusion : payée, contestée, engagement, relance récente."""
-    k = cfg(x, 'relances'); T = le or jour(); R = x.liste('relances'); out = []; cs = {c['id']: c for c in x.liste('comptes')}
+    T = le or jour(); R = x.liste('relances'); out = []; cs = {c['id']: c for c in x.liste('comptes')}
     cont = {p.get('facture') for p in x.liste('penalites') if p['statut'] == 'Contestée'} | {f for r in x.liste('reclamations') if r['categorie'] == 'Facturation' and r['statut'] not in ('Résolue', 'Clôturée') for f in [r.get('facture')] if f}
     cptes_cont = {r['compte'] for r in x.liste('reclamations') if r['categorie'] == 'Facturation' and r['statut'] not in ('Résolue', 'Clôturée') and not r.get('facture')}
     for f in x.liste('factures', lambda f: f['paye'] < f['ttc']):
@@ -488,6 +507,9 @@ def variations(x, d):
     return {'seuil': seuil, 'mois': a, 'points': sorted(out, key=lambda q: q['ecart']), 'budget': sorted(bud, key=lambda q: q['ecart'])}
 
 
+def _pairs(x, p, k): return pairs_de(x, p, k)
+
+
 def pairs_de(x, p, k=None):
     """Points de vente comparables à un autre selon le paramétrage : activité, zone, surface, ancienneté."""
     k = k or cfg(x, 'comparabilite'); es = {e['id']: e for e in x.liste('espaces')}; z = es.get(p.get('espace'), {}).get('zone'); lim = (date.today() - timedelta(days=30.4 * k.get('ancienneteMois', 12))).isoformat()
@@ -666,8 +688,21 @@ def evaluation_concessionnaires(x, d):
 
 
 # ================================================================== traitements périodiques
+def baisses(x, seuil=None):
+    """Points de vente dont les trois derniers mois reculent de plus que le seuil face aux mêmes mois de l'an dernier."""
+    seuil = seuil or cfg(x, 'comparabilite').get('ecartVariation', 15); V = x.liste('ventes'); ms = sorted({v['mois'] for v in V}); a = ms[-3:]; b = [f'{int(m[:4]) - 1}{m[4:]}' for m in a]; par = {}; out = []
+    for v in V: par.setdefault(v['pdv'], {})[v['mois']] = v['ca']
+    for p in x.liste('pdvs', lambda p: p['statut'] == 'Ouvert'):
+        n = sum(par.get(p['id'], {}).get(m, 0) for m in a); n1 = sum(par.get(p['id'], {}).get(m, 0) for m in b)
+        if n1 and (n / n1 - 1) * 100 <= -seuil: out.append({'pdv': p['id'], 'compte': p['compte'], 'enseigne': p['enseigne'], 'aeroport': p['aeroport'], 'ecart': round((n / n1 - 1) * 100, 1), 'mois': a[-1]})
+    return out
+
+
 def cycle(x):
-    n = 0; T = jour()
+    n = 0; T = jour(); cs = {c['id']: c for c in x.liste('comptes')}
+    for q in baisses(x):
+        r = cs.get(q['compte'], {}).get('resp')
+        if r: n += bool(x.notifie(r, f'Baisse des ventes de {str(q["ecart"]).replace(".", ",").replace("-", "")} % sur trois mois : {q["enseigne"]}, {q["aeroport"]}', '#/performance', 'alerte', f'BAISSE{q["pdv"]}{q["mois"]}'))
     for p in x.liste('parcours', lambda p: p['actif']): n += sum(avancer(x, p, T).values())
     for r in x.liste('revues'):
         for i, a in enumerate(r.get('actions', [])):
