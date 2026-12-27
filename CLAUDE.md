@@ -22,6 +22,8 @@ node tests/ui/accessibilite.mjs http://localhost:8090 u6 390 "$(cat tests/ui/ecr
 node tests/ui/parcours_v2.mjs http://localhost:8090 http://localhost:8091 <mot de passe initial>
 ```
 
+Noms non définis et clés en double dans l'interface (hors dépendances du projet) : `npx eslint@8 --no-eslintrc --env browser,es2023,serviceworker --parser-options ecmaVersion:2023,sourceType:module --rule 'no-undef: error' --rule 'no-dupe-keys: error' static/js static/sw.js --ignore-pattern qrcode.js`.
+
 Variables : `PORT`, `CRM_DATA` (dossier de la base), `CRM_MODE=securise`, `CRM_MDP_INITIAL` (tests), `CRM_HOTES` (noms d'hôte
 acceptés en plus de localhost), `CRM_ECOUTE` (adresse d'écoute, mode sécurisé seulement), `CRM_HTTPS=1` (cookie `Secure`).
 Les tests d'interface demandent Node, Playwright et Chrome ; lancer d'abord un serveur sur une base vide (`CRM_DATA=/tmp/x`).
