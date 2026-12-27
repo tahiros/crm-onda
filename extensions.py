@@ -80,12 +80,13 @@ def installer(serveur):
     S = serveur
     S.PROTEGES['comptes'] = set(S.PROTEGES['comptes']) | {'evolutions', 'historiqueStatut'}
     S.PROTEGES['activites'] = {'versions', 'reports'}; S.PROTEGES['plans'] = {'versions'}; S.PROTEGES['contacts'] = {'fusionDe'}
-    import actions_v3, actions_v3b, actions_v3c  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
-    actions_v3b.installer(); actions_v3c.installer()
+    import actions_v3, actions_v3b, actions_v3c, actions_v3d  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
+    actions_v3b.installer(); actions_v3c.installer(); actions_v3d.installer()
     S.OBJ.update(NOUVEAUX)
     for t in NOUVEAUX: S.PROTEGES[t] = '*'
     S.PROTEGES['opps'] = {'revisions'}; S.PROTEGES['leads'] = {'parcours', 'affectations', 'escalade'}; S.PROTEGES['offres'] = set(S.PROTEGES['offres']) | {'erp', 'cycle'}
     S.PROTEGES['consultations'] = set(S.PROTEGES['consultations']) | {'interesses', 'questions', 'suites'}; S.PROTEGES['objectifs'] = set(S.PROTEGES['objectifs']) | {'evaluations'}
+    S.PROTEGES['campagnes'] = set(S.PROTEGES['campagnes']) | {'etapes', 'retours', 'decisions', 'redacteur'}; S.PROTEGES['segments'] = {'membres', 'executions', 'fige'}; S.PROTEGES['revues'] = {'kpi'}; S.PROTEGES['recos'] = {'cle', 'origine'}
     S.PROTEGES['conventions'] = set(S.PROTEGES['conventions']) | {'signature', 'modalites', 'edlHistorique', 'exploitation', 'modele'}
     _envelopper()
 

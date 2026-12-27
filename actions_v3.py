@@ -715,6 +715,6 @@ def supprimer_vue(x, d):
 
 def cycle(x):
     """Traitements périodiques de la version 3, lancés avec les règles automatiques."""
-    import actions_v3b, actions_v3c
-    n = X.sur_echeance(x); controler_donnees(x); mesurer_engagement(x); n += evaluer_risques(x)['nouveaux']; n += actions_v3b.cycle(x); n += actions_v3c.cycle(x)
+    import actions_v3b, actions_v3c, actions_v3d
+    n = X.sur_echeance(x); controler_donnees(x); mesurer_engagement(x); n += evaluer_risques(x)['nouveaux']; n += actions_v3b.cycle(x); n += actions_v3c.cycle(x); n += actions_v3d.cycle(x)
     return n

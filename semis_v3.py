@@ -79,7 +79,7 @@ def semer(x, pose):
     for k in range(6, 0, -1):
         fin = (T - timedelta(days=30 * (k - 1) + 1)) if k > 1 else T - timedelta(days=1); m = fin.isoformat()[:7]
         for cid, v in A.indices(x, fin.isoformat()).items(): pose(x, 'engagements', {'id': f'EG-{cid}-{m}', 'compte': cid, 'mois': m, **v})
-    semer_b(x, pose); semer_c(x, pose)
+    semer_b(x, pose); semer_c(x, pose); semer_d(x, pose)
 
 
 def semer_b(x, pose):
@@ -149,3 +149,32 @@ def semer_c(x, pose):
     import calculs
     pose(x, 'abonnements', {'id': 'AB-001', 'etat': 'reclamations', 'nom': 'Demandes et réclamations', 'frequence': 'Hebdomadaire', 'jour': 0, 'destinataires': ['u2', 'u3'], 'format': 'Lien', 'actif': True, 'prochain': calculs.prochaine_diffusion('Hebdomadaire', 0), 'cree': H(-30), 'par': 'u2', 'dernier': H(-6, 7), 'envois': [{'date': H(-6, 7), 'periode': 'Situation de la semaine', 'resume': '5 demande(s) en cours, 1 escaladée(s)', 'destinataires': 2}]})
     pose(x, 'abonnements', {'id': 'AB-002', 'etat': 'pipeline', 'nom': 'Portefeuille d’affaires et prévisions', 'frequence': 'Mensuelle', 'jour': 1, 'destinataires': ['u2'], 'format': 'Excel', 'actif': True, 'prochain': calculs.prochaine_diffusion('Mensuelle', 1), 'cree': H(-45), 'par': 'u2', 'envois': []})
+
+
+def semer_d(x, pose):
+    """Lot 4 : campagne suivie de bout en bout, liste de diffusion, relances, parcours, préférences, revue."""
+    import actions_v3d as M
+    for s in x.liste('segments'): s.setdefault('executions', [{'date': H(-20), 'volume': len(M.S.membres(x, s)), 'par': 'u4', 'criteres': ''}]); pose(x, 'segments', s)
+    pose(x, 'segments', {'id': 'S4', 'nom': 'Comptes peu engagés', 'regles': [['engagement', '<', 60], ['statut', '=', 'Actif']], 'type': 'Dynamique', 'cree': D(-15), 'executions': []})
+    pose(x, 'segments', {'id': 'S5', 'nom': 'Invités de la rencontre annuelle (liste figée)', 'regles': [['categorie', '=', 'Stratégique']], 'type': 'Statique', 'cree': D(-25), 'membres': [c['id'] for c in x.liste('comptes') if c.get('categorie') == 'Stratégique'], 'fige': H(-25), 'executions': [{'date': H(-25), 'volume': 4, 'par': 'u4', 'criteres': ''}]})
+    for k in x.liste('campagnes'):
+        deb = date.fromisoformat(k['debut'][:10]); fin = k['statut'] == 'Terminée'
+        k['etapes'] = [{'nom': n, 'type': t, 'resp': 'u2' if t == 'Approbation' else k['resp'], 'date': (deb + timedelta(days=j)).isoformat(), 'statut': ('Approuvé' if t == 'Approbation' else 'Fait') if fin or j < 0 else 'À faire', 'commentaire': ''} for n, t, j in M.PLAN_CAMPAGNE]
+        k['decisions'] = [{'date': H(-50), 'par': k['resp'], 'texte': 'Plan de préparation créé'}, {'date': H(-44), 'par': 'u2', 'texte': 'Approbation du message : approuvé'}]; k['redacteur'] = k['resp']; k['theme'] = 'Offres d’espaces' if fin else 'Événements'
+        if fin and not k.get('envois'): k['envois'] = [p['id'] for p in sorted(x.liste('contacts'), key=lambda p: p['id'])[:12]]
+        k['retours'] = [{'contact': c, 'type': t, 'date': H(-30 + i), 'note': n, 'par': k['resp'], 'suite': None} for i, (c, t, n) in enumerate(zip(k.get('envois') or [], ['Ouvert', 'Clic', 'Réponse', 'Ouvert', 'Désabonnement', 'Ouvert', 'Réponse'], ['', '', 'Souhaite visiter l’espace CMN-DD', '', '', '', 'Demande le barème']))] if fin else []
+        pose(x, 'campagnes', k)
+    cts = sorted(x.liste('contacts'), key=lambda p: p['id'])
+    pose(x, 'listes', {'id': 'LD-001', 'nom': 'Décideurs des comptes stratégiques', 'segment': 'S1', 'membres': [{'type': 'contact', 'id': p['id']} for p in cts if p.get('principal')][:8], 'cree': H(-18), 'par': 'u4', 'historique': [{'date': H(-18), 'par': 'u4', 'texte': '8 destinataire(s) tirés du segment'}]})
+    if len(cts) > 9: cts[9]['neJamaisContacter'] = True; cts[9]['restrictions'] = 'Ne souhaite recevoir aucune sollicitation commerciale'; pose(x, 'contacts', cts[9])
+    cs = sorted(x.liste('comptes'), key=lambda c: c['id'])
+    if len(cs) > 6: cs[6]['preferences'] = {'canaux': ['email', 'portail'], 'themesRefuses': ['Événements'], 'aucuneSollicitation': False, 'note': 'Regrouper les envois en début de mois'}; pose(x, 'comptes', cs[6])
+    ech = sorted([f for f in x.liste('factures') if f['paye'] < f['ttc'] and f['echeance'] < D(0)], key=lambda f: f['echeance'])
+    for i, f in enumerate(ech[:3]):
+        pose(x, 'relances', {'id': f'RL-00{i+1}', 'facture': f['id'], 'compte': f['compte'], 'scenario': 'SR2', 'scenarioNom': 'Première relance', 'date': H(-9 + i), 'montant': f['ttc'] - f['paye'], 'resp': 'u1', 'par': 'u4', 'statut': 'Répondue' if i < 2 else 'Envoyée', 'reponse': [{'type': 'Engagement', 'date': D(6), 'note': 'Virement prévu en fin de semaine prochaine', 'le': H(-7), 'par': 'u4'}, {'type': 'Contestation', 'date': '', 'note': 'Conteste la part variable', 'le': H(-6), 'par': 'u4'}, None][i]})
+    ins = [{'compte': c['id'], 'etape': 2 if i % 2 else 1, 'entre': D(-6), 'prochain': D(1 if i % 2 else -1), 'statut': 'En cours', 'maj': D(-6), 'journal': [{'date': D(-6), 'texte': 'Message envoyé'}], 'dernierMessage': D(-6)} for i, c in enumerate([c for c in cs if c['statut'] == 'Actif'][:4])]
+    pose(x, 'parcours', {'id': 'PC-001', 'nom': 'Relance des déclarations en retard', 'segment': 'S4', 'canal': 'E-mail', 'etapes': [{'type': 'message', 'texte': 'Bonjour {contact}, une déclaration de chiffre d’affaires de {societe} est attendue. Vous pouvez la déposer sur le portail.', 'jours': 0, 'condition': ''}, {'type': 'attente', 'texte': '', 'jours': 5, 'condition': ''}, {'type': 'condition', 'texte': '', 'jours': 0, 'condition': 'declaration_recue'}, {'type': 'message', 'texte': 'Bonjour {contact}, sauf erreur de notre part, la déclaration de {societe} n’est toujours pas déposée.', 'jours': 0, 'condition': ''}, {'type': 'attente', 'texte': '', 'jours': 7, 'condition': ''}, {'type': 'condition', 'texte': '', 'jours': 0, 'condition': 'declaration_recue'}, {'type': 'tache', 'texte': 'Appeler {societe} au sujet de sa déclaration en retard', 'jours': 0, 'condition': ''}, {'type': 'sortie', 'texte': '', 'jours': 0, 'condition': ''}],
+                         'frequenceJours': 3, 'reentree': True, 'actif': True, 'inscriptions': ins, 'anomalies': [{'date': D(-6), 'compte': cs[8]['id'] if len(cs) > 8 else cs[0]['id'], 'texte': 'Message non envoyé : canal refusé ou sollicitation interdite'}], 'cree': H(-12), 'par': 'u4', 'dernierPassage': D(-1), 'journal': [{'date': H(-12), 'par': 'u2', 'texte': 'Activé'}]})
+    pose(x, 'parcours', {'id': 'PC-002', 'nom': 'Accueil d’un nouveau concessionnaire', 'segment': 'S1', 'canal': 'E-mail', 'etapes': [{'type': 'message', 'texte': 'Bienvenue {contact}. Voici comment déclarer votre chiffre d’affaires sur le portail.', 'jours': 0, 'condition': ''}, {'type': 'attente', 'texte': '', 'jours': 14, 'condition': ''}, {'type': 'tache', 'texte': 'Faire le point d’installation avec {societe}', 'jours': 0, 'condition': ''}], 'frequenceJours': 3, 'reentree': False, 'actif': False, 'inscriptions': [], 'anomalies': [], 'cree': H(-5), 'par': 'u4', 'journal': []})
+    for r in x.liste('revues'): r.setdefault('actions', [{'nom': 'Tester une caisse mobile pendant deux mois', 'resp': 'Concessionnaire', 'porteur': 'u1', 'fin': D(-8), 'statut': 'En cours', 'commentaire': 'Matériel commandé', 'piece': None, 'suivi': []}, {'nom': 'Étudier un second point d’encaissement', 'resp': 'ONDA', 'porteur': 'u1', 'fin': D(20), 'statut': 'À faire', 'commentaire': '', 'piece': None, 'suivi': []}]); r.setdefault('statut', 'Partagée'); pose(x, 'revues', r)
+    for r in x.liste('recos'): r.setdefault('cle', None); r.setdefault('origine', 'Saisie'); r.setdefault('levier', 'Assortiment'); pose(x, 'recos', r)
