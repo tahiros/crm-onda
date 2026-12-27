@@ -28,7 +28,12 @@
 - Les réponses des lectures ajoutées en version 3 étaient suivies d'une seconde réponse parasite.
 - Cibles tactiles agrandies sur téléphone (liens de tableau, en-têtes triables, onglets).
 
-**Tests** : 208 tests automatisés (52 en version 2), trois parcours d'écran (99 vérifications), contrôle de chaque écran en version bureau et téléphone, audit d'accessibilité automatisé sur 59 écrans.
+- Dernier contrôle : trois commandes de la version 3 portaient le nom de commandes existantes et les masquaient (« Nouveau lead », « Modifier le lead », « Nouvelle opportunité » ouvraient un autre formulaire). Renommées ; un test statique interdit désormais toute commande définie deux fois et tout bouton sans commande.
+- Six exigences de performance complétées après relecture du texte du CPS : fiche de site par région avec concessionnaire et niveau visuel (14.01.003), alertes sur redevances et écart au budget (14.03.003), périmètre constant hors points de vente modifiés par avenant (14.04.002), comparabilité par le trafic (14.06.001), prévisions décomposées en trafic et dépense par passager (14.07.002), synthèse de revue avec mensuel, cumul, familles en tête et en retrait, écarts et export (14.09.001).
+- Comparaisons du portail et recommandations partagées soumises à la règle d'anonymat ; le chiffre du meilleur concurrent n'est plus affiché.
+- La colonne d'actions des listes n'affiche plus un bouton de tri vide.
+
+**Tests** : 212 tests automatisés (52 en version 2), quatre parcours d'écran dans un navigateur, contrôle de chaque écran en version bureau et téléphone sous cinq profils, exploration qui déclenche chaque commande de chaque écran (`tests/ui/exploration.mjs`), audit d'accessibilité automatisé sur 59 écrans.
 
 ## Version 2, 27 décembre 2026
 

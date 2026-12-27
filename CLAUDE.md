@@ -10,11 +10,13 @@ La maquette sert à montrer les parcours ; elle ne doit pas être jointe à un d
 python3 serveur.py                    # mode démonstration : http://localhost:8080, choix d'un profil
 python3 serveur.py --securise         # identifiant + mot de passe ; mots de passe provisoires dans data/
 python3 serveur.py --reset            # repart du jeu de données d'origine (mode démonstration)
-python3 -m unittest discover -s tests # 208 tests : sécurité, contrôle d'accès de chaque action, pilotage, parcours métier
+python3 -m unittest discover -s tests # 212 tests : sécurité, contrôle d'accès de chaque action, pilotage, parcours métier
 python3 tests/parcours_v1.py          # parcours métier d'origine, par l'API (CRM_URL=http://localhost:8090)
 node tests/ui/captures.mjs  http://localhost:8090 /tmp/captures        # parcourt tous les écrans, bureau et téléphone
 node tests/ui/blocs.mjs http://localhost:8090 "ecran=texte attendu,…"  # blocs chargés après coup : pas d'erreur, contenu présent
 node tests/ui/parcours_v3.mjs http://localhost:8090   # puis parcours_v4.mjs et parcours_v5.mjs, chacun sur une base neuve
+TITRES=1 node tests/ui/exploration.mjs http://localhost:8090 u6 "$(cat tests/ui/ecrans_exploration.txt)"   # déclenche chaque commande de chaque écran (base jetable, CRM_DEBUG=1) ; relire les lignes TITRE
+node tests/ui/parcours_2fa.mjs http://localhost:8091 <mot de passe initial>   # connexion en deux temps, serveur en mode sécurisé
 node tests/ui/accessibilite.mjs http://localhost:8090 u6 390 "$(cat tests/ui/ecrans_accessibilite.txt)"   # noms, contrastes, cibles tactiles
 node tests/ui/parcours_v2.mjs http://localhost:8090 http://localhost:8091 <mot de passe initial>
 ```
@@ -31,7 +33,7 @@ Les tests d'interface demandent Node, Playwright et Chrome ; lancer d'abord un s
 - `pilotage.py` : calculs du pilotage des concessions. **Fonctions pures**, testées sans serveur.
 - **Version 3** : `extensions.py` s'installe dans `serveur` et porte les points d'accroche (`@avant`, `@apres`, `CONFIG`, `ESSAIS`, `NOUVEAUX`, `LECTURES`, `PUBLICS`). Un module par lot : `actions_v3.py` (relation, paramétrage maîtrisé), `actions_v3b.py` (développement commercial), `actions_v3c.py` (exploitation), `actions_v3d.py` (marketing, performance), `actions_v3e.py` (portail, sécurité, transverse ; installé en dernier, ses filtres de vue et de droits coiffent les autres). `calculs.py` : fonctions pures de la version 3. `semis_v3.py` : jeu de données complémentaire.
 - Un nouveau type d'enregistrement se déclare dans `NOUVEAUX` : il est alors fermé à `POST` et `PATCH /api/rec` et ne s'écrit que par ses actions. Toute règle réglable se déclare dans `CONFIG` avec son essai à blanc dans `ESSAIS` : elle ne change que par le circuit proposition, essai, validation par un tiers, déploiement.
-- Côté interface, la version 3 ajoute des blocs aux écrans existants par `BLOCS[route]` (`v3.js`) et des écrans dans `v3*.js`. **Ne jamais passer une donnée nommée `a` à `btn()`** : elle masquerait l'action (le composant lève une erreur).
+- Côté interface, la version 3 ajoute des blocs aux écrans existants par `BLOCS[route]` (`v3.js`) et des écrans dans `v3*.js`. **Chaque commande (`A['xx-yy']`) porte un nom unique dans toute l'interface** : une seconde définition masque la première sans erreur (`tests/test_interface_statique.py` le vérifie). **Ne jamais passer une donnée nommée `a` à `btn()`** : elle masquerait l'action (le composant lève une erreur).
 - `donnees.py` : jeu de données fictif, recalé sur la date du jour. Le générateur est déterministe : ne pas ajouter de tirage aléatoire au milieu, cela décale toutes les données et casse les parcours de test.
 - `static/js/` : interface sans framework. `noyau.js` (état `S`, actions `A`, composants), un module par rubrique, `pilotage.js` pour l'écran A5.
 - Base : SQLite, table `rec(type, id, json)`. Toute écriture passe par `Ctx.ecrit`, qui journalise dans `audit`.

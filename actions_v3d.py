@@ -11,7 +11,7 @@ X.CONFIG.update({
     {'id': 'SR2', 'nom': 'Première relance', 'jours': 7, 'ton': 'Sauf erreur de notre part, la facture {reference} de {montant}, échue le {echeance}, reste à régler.', 'resp': 'responsable'},
     {'id': 'SR3', 'nom': 'Relance ferme', 'jours': 30, 'ton': 'La facture {reference} de {montant} est échue depuis plus de trente jours. Merci de nous indiquer la date de règlement.', 'resp': 'role:directeur'}], 'joursEntre': 7, 'montantMin': 1000}, lambda v: isinstance(v, dict)),
  'calendrier': ('Périodes commerciales de l’année', [{'nom': 'Vacances d’hiver', 'mois': [12, 1]}, {'nom': 'Vacances de printemps', 'mois': [4]}, {'nom': 'Retour des résidents à l’étranger', 'mois': [7, 8]}, {'nom': 'Rentrée', 'mois': [9]}], lambda v: isinstance(v, list)),
- 'comparabilite': ('Critères de comparaison des points de vente', {'memeActivite': True, 'memeZone': False, 'surfaceTolerance': 60, 'ancienneteMois': 12, 'ecartVariation': 15}, lambda v: isinstance(v, dict)),
+ 'comparabilite': ('Critères de comparaison des points de vente', {'memeActivite': True, 'memeZone': False, 'surfaceTolerance': 60, 'ancienneteMois': 12, 'traficTolerance': 0, 'ecartVariation': 15}, lambda v: isinstance(v, dict)),
 })
 X.NOUVEAUX.update({'listes': 'marketing', 'relances': 'marketing', 'parcours': 'marketing'})
 
@@ -28,7 +28,7 @@ def _essai_relances(x, v, ctl, impact):
 X.ESSAIS.update({
  'relances': _essai_relances,
  'calendrier': lambda x, v, ctl, impact: (ctl(isinstance(v, list) and all(p.get('nom') and isinstance(p.get('mois'), list) and p['mois'] and all(isinstance(m, int) and 1 <= m <= 12 for m in p['mois']) for p in v), 'Chaque période a un nom et des mois de 1 à 12'), ctl(isinstance(v, list) and len({p.get('nom') for p in v}) == len(v), 'Aucun nom de période en double')),
- 'comparabilite': lambda x, v, ctl, impact: (ctl(isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) and v[k] >= 0 for k in ('surfaceTolerance', 'ancienneteMois', 'ecartVariation')), 'Tolérance de surface, ancienneté et seuil de variation sont des nombres positifs'), ctl(isinstance(v, dict) and 1 <= (v.get('ecartVariation') or 0) <= 100, 'Le seuil de variation est compris entre 1 et 100 %'), impact.append(f'{sum(1 for p in x.liste("pdvs") if p["statut"] == "Ouvert" and not _pairs(x, p, v))} point(s) de vente ouverts resteraient sans implantation comparable') if isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) for k in ('surfaceTolerance', 'ancienneteMois')) else None),
+ 'comparabilite': lambda x, v, ctl, impact: (ctl(isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) and v[k] >= 0 for k in ('surfaceTolerance', 'ancienneteMois', 'ecartVariation')) and isinstance(v.get('traficTolerance', 0), (int, float)) and v.get('traficTolerance', 0) >= 0, 'Tolérances de surface et de trafic, ancienneté et seuil de variation sont des nombres positifs'), ctl(isinstance(v, dict) and 1 <= (v.get('ecartVariation') or 0) <= 100, 'Le seuil de variation est compris entre 1 et 100 %'), impact.append(f'{sum(1 for p in x.liste("pdvs") if p["statut"] == "Ouvert" and not _pairs(x, p, v))} point(s) de vente ouverts resteraient sans implantation comparable') if isinstance(v, dict) and all(isinstance(v.get(k), (int, float)) for k in ('surfaceTolerance', 'ancienneteMois')) else None),
 })
 
 
@@ -474,7 +474,9 @@ def comparaison_annuelle(x, d):
     """Deux périodes de douze mois comparées : chiffre d'affaires, quantités et composition des ventes, à périmètre constant ou courant."""
     interne(x); x.exige('ventes', 'l'); pd = filtre_pdvs(x, d); ms = sorted({v['mois'] for v in x.liste('ventes')}); a, b = ms[-12:], ms[-24:-12]; V = x.liste('ventes'); pres = {}
     for v in V: pres.setdefault(v['pdv'], set()).add(v['mois'])
-    const = {p['id'] for p in pd if set(a) <= pres.get(p['id'], set()) and set(b) <= pres.get(p['id'], set())}; tous = {p['id'] for p in pd}
+    cv = {c['id']: c for c in x.liste('conventions')}; deb = (b[0] if b else a[0]) + '-01'
+    modif = {p['id'] for p in pd if any(av.get('perimetre') and av.get('applique') and av['perimetre'].get('nature') in ('Surface', 'Espace', 'Activité') and av.get('effet', '') >= deb for av in cv.get(p.get('convention'), {}).get('avenants', []))}
+    const = {p['id'] for p in pd if set(a) <= pres.get(p['id'], set()) and set(b) <= pres.get(p['id'], set())} - modif; tous = {p['id'] for p in pd}
     def mesure(ids, mois):
         m = set(mois); l = [v for v in V if v['pdv'] in ids and v['mois'] in m]; fam = {}
         for v in l:
@@ -484,7 +486,7 @@ def comparaison_annuelle(x, d):
         n, n1 = mesure(ids, a), mesure(ids, b); e = lambda u, w: round((u / w - 1) * 100, 1) if w else None; tn, t1 = n['ca'] or 1, n1['ca'] or 1
         return {'ca': n['ca'], 'ca1': n1['ca'], 'evolutionCA': e(n['ca'], n1['ca']), 'evolutionTickets': e(n['tickets'], n1['tickets']), 'evolutionQuantites': e(n['quantites'], n1['quantites']), 'panier': round(n['ca'] / n['tickets']) if n['tickets'] else None, 'panier1': round(n1['ca'] / n1['tickets']) if n1['tickets'] else None,
                 'composition': sorted(({'famille': f, 'part': round(100 * z[1] / tn, 1), 'part1': round(100 * n1['familles'].get(f, [0, 0])[1] / t1, 1), 'evolution': e(z[1], n1['familles'].get(f, [0, 0])[1])} for f, z in n['familles'].items()), key=lambda q: -q['part'])}
-    return {'periode': [a[0], a[-1]], 'precedente': [b[0], b[-1]] if b else None, 'constant': {**ecart(const), 'pdvs': len(const)}, 'courant': {**ecart(tous), 'pdvs': len(tous)}, 'entrants': len([p for p in tous - const if not set(b) & pres.get(p, set())]), 'sortants': len([p for p in tous - const if not set(a[-3:]) & pres.get(p, set())])}
+    return {'periode': [a[0], a[-1]], 'precedente': [b[0], b[-1]] if b else None, 'constant': {**ecart(const), 'pdvs': len(const)}, 'courant': {**ecart(tous), 'pdvs': len(tous)}, 'entrants': len([p for p in tous - const if not set(b) & pres.get(p, set())]), 'sortants': len([p for p in tous - const if not set(a[-3:]) & pres.get(p, set())]), 'modifies': len(modif)}
 
 
 @action
@@ -498,22 +500,39 @@ def variations(x, d):
         n = sum(par.get(p['id'], {}).get(m, 0) for m in a); n1 = sum(par.get(p['id'], {}).get(m, 0) for m in b); der = par.get(p['id'], {}).get(a[-1]); av = par.get(p['id'], {}).get(a[-2])
         if n1 and abs(n / n1 - 1) * 100 >= seuil: out.append({'pdv': p['id'], 'compte': p['compte'], 'nature': 'Hausse' if n > n1 else 'Baisse', 'ecart': round((n / n1 - 1) * 100, 1), 'reference': 'Mêmes mois de l’an dernier', 'ca': n})
         if der is not None and av and abs(der / av - 1) * 100 >= 2 * seuil: out.append({'pdv': p['id'], 'compte': p['compte'], 'nature': 'Rupture de tendance', 'ecart': round((der / av - 1) * 100, 1), 'reference': 'Mois précédent', 'ca': der})
-    ctx = None; bud = []
-    for o in x.liste('objectifs', lambda o: o['indicateur'] == 'CA des ventes' and o.get('statut') == 'Publié' and (o.get('perimetre') or {}).keys() <= {'aeroport', 'activite'}):
-        import actions_v3b as B
-        ctx = ctx or B.contexte(x); rm = B.realise_mensuel(x, o, ctx) or {}; per = {q['mois']: q['cible'] for q in (o.get('periodes') or calculs.periodiser(o['cible'], 'Linéaire', annee=int(str(o.get('periode') or date.today().year)[:4])))}
-        r = sum(rm.get(m, 0) for m in a if m in per); c = sum(per[m] for m in a if m in per)
-        if c: bud.append({'objectif': o['id'], 'nom': o['nom'], 'realise': r, 'budget': c, 'ecart': round((r / c - 1) * 100, 1), 'alerte': abs(r / c - 1) * 100 >= seuil})
+    bud = ecarts_budget(x, a, seuil)
     return {'seuil': seuil, 'mois': a, 'points': sorted(out, key=lambda q: q['ecart']), 'budget': sorted(bud, key=lambda q: q['ecart'])}
 
 
 def _pairs(x, p, k): return pairs_de(x, p, k)
 
 
+def ecarts_budget(x, mois_, seuil):
+    """Réalisé face au budget des objectifs de chiffre d'affaires publiés, sur les mois donnés."""
+    import actions_v3b as B
+    ctx = None; bud = []
+    for o in x.liste('objectifs', lambda o: o['indicateur'] == 'CA des ventes' and o.get('statut') == 'Publié' and (o.get('perimetre') or {}).keys() <= {'aeroport', 'activite'}):
+        ctx = ctx or B.contexte(x); rm = B.realise_mensuel(x, o, ctx) or {}; per = {q['mois']: q['cible'] for q in (o.get('periodes') or calculs.periodiser(o['cible'], 'Linéaire', annee=int(str(o.get('periode') or date.today().year)[:4])))}
+        r = sum(rm.get(m, 0) for m in mois_ if m in per); c = sum(per[m] for m in mois_ if m in per)
+        if c: bud.append({'objectif': o['id'], 'nom': o['nom'], 'resp': o.get('resp'), 'realise': r, 'budget': c, 'ecart': round((r / c - 1) * 100, 1), 'alerte': abs(r / c - 1) * 100 >= seuil})
+    return bud
+
+
+def baisses_redevances(x, seuil=None):
+    """Concessionnaires dont les redevances facturées sur les trois derniers mois reculent de plus que le seuil face aux mêmes mois de l'an dernier."""
+    seuil = seuil or cfg(x, 'comparabilite').get('ecartVariation', 15); F = [f for f in x.liste('factures') if f.get('type') == 'Facture' and f.get('periode')]; ms = sorted({f['periode'] for f in F})[-3:]; av = [f'{int(m[:4]) - 1}{m[4:]}' for m in ms]; t = {}
+    for f in F:
+        z = t.setdefault(f['compte'], [0, 0]); r = f.get('fixe', 0) + f.get('variable', 0)
+        if f['periode'] in ms: z[0] += r
+        elif f['periode'] in av: z[1] += r
+    return [{'compte': c, 'ecart': round((n / n1 - 1) * 100, 1), 'mois': ms[-1]} for c, (n, n1) in t.items() if n1 and (n / n1 - 1) * 100 <= -seuil]
+
+
 def pairs_de(x, p, k=None):
-    """Points de vente comparables à un autre selon le paramétrage : activité, zone, surface, ancienneté."""
-    k = k or cfg(x, 'comparabilite'); es = {e['id']: e for e in x.liste('espaces')}; z = es.get(p.get('espace'), {}).get('zone'); lim = (date.today() - timedelta(days=30.4 * k.get('ancienneteMois', 12))).isoformat()
-    return [q for q in x.liste('pdvs') if q['id'] != p['id'] and q['statut'] == 'Ouvert' and q['ouvert'] <= lim and (not k.get('memeActivite') or q['activite'] == p['activite']) and (not k.get('memeZone') or es.get(q.get('espace'), {}).get('zone') == z) and abs(q['surface'] / p['surface'] - 1) * 100 <= k.get('surfaceTolerance', 60)]
+    """Points de vente comparables à un autre selon le paramétrage : activité, emplacement (zone), surface, durée d'exploitation et flux de passagers de l'aéroport."""
+    k = k or cfg(x, 'comparabilite'); es = {e['id']: e for e in x.liste('espaces')}; z = es.get(p.get('espace'), {}).get('zone'); lim = (date.today() - timedelta(days=30.4 * k.get('ancienneteMois', 12))).isoformat(); tt = k.get('traficTolerance') or 0
+    pax = {a['id']: sum(v for m, v in sorted(a.get('pax', {}).items())[-12:]) for a in x.liste('aeroports')} if tt else {}; ref = pax.get(p['aeroport']) or 0
+    return [q for q in x.liste('pdvs') if q['id'] != p['id'] and q['statut'] == 'Ouvert' and q['ouvert'] <= lim and (not k.get('memeActivite') or q['activite'] == p['activite']) and (not k.get('memeZone') or es.get(q.get('espace'), {}).get('zone') == z) and abs(q['surface'] / p['surface'] - 1) * 100 <= k.get('surfaceTolerance', 60) and (not tt or not ref or abs(pax.get(q['aeroport'], 0) / ref - 1) * 100 <= tt)]
 
 
 @action
@@ -536,6 +555,8 @@ def prevision_ventes(x, d):
         else:
             for f, q, ca in v['prod']: z = serie.setdefault(f, {}); z[v['mois']] = z.get(v['mois'], 0) + ca
     def suiv(m, k=1): y, mo = int(m[:4]), int(m[5:7]) - 1 + k; return f'{y + mo // 12}-{mo % 12 + 1:02d}'
+    AE = {q['id']: q.get('pax', {}) for q in x.liste('aeroports')}; apd = {p['id']: p['aeroport'] for p in pd}; r6 = ms[-6:]
+    def trafic(aer): n = sum(AE.get(q, {}).get(m, 0) for q in aer for m in r6); n1 = sum(AE.get(q, {}).get(an(m), 0) for q in aer for m in r6); return n / n1 if n1 else None
     def an(m): return f'{int(m[:4]) - 1}{m[4:]}'
     def proj(s, base, cible):
         r6 = [m for m in ms if m <= base][-6:]; n = sum(s.get(m, 0) for m in r6); n1 = sum(s.get(an(m), 0) for m in r6); t = n / n1 if n1 else 1
@@ -545,8 +566,9 @@ def prevision_ventes(x, d):
         if len(s) < 15: continue
         err = [abs(proj(s, ms[-4], ms[-3 + i]) / s[ms[-3 + i]] - 1) for i in range(3) if s.get(ms[-3 + i]) and proj(s, ms[-4], ms[-3 + i])]
         pv = [{'mois': suiv(ms[-1], i), 'ca': round(proj(s, ms[-1], suiv(ms[-1], i)) or 0)} for i in (1, 2, 3)]
-        out.append({'cle': k, 'previsions': pv, 'total': sum(q['ca'] for q in pv), 'erreur': round(100 * sum(err) / len(err), 1) if err else None, 'dernier': s.get(ms[-1], 0)})
-    return {'niveau': niv, 'methode': 'Même mois de l’année précédente, corrigé de l’évolution des six derniers mois', 'lignes': sorted(out, key=lambda q: -q['total'])[:40]}
+        n = sum(s.get(m, 0) for m in r6); n1 = sum(s.get(an(m), 0) for m in r6); tv = n / n1 if n1 else None; tp = trafic([apd[k]] if niv == 'pdv' else sorted({q['aeroport'] for q in pd}))
+        out.append({'cle': k, 'previsions': pv, 'total': sum(q['ca'] for q in pv), 'erreur': round(100 * sum(err) / len(err), 1) if err else None, 'dernier': s.get(ms[-1], 0), 'tendance': round((tv - 1) * 100, 1) if tv else None, 'trafic': round((tp - 1) * 100, 1) if tp else None, 'depense': round((tv / tp - 1) * 100, 1) if tv and tp else None})
+    return {'niveau': niv, 'methode': 'Même mois de l’année précédente, pour la saisonnalité, corrigé de l’évolution des six derniers mois. Cette évolution est décomposée entre le trafic de l’aéroport et la dépense par passager', 'lignes': sorted(out, key=lambda q: -q['total'])[:40]}
 
 
 # ================================================================== recommandations et revues (14.04.003, 14.08, 14.09, 14.10)
@@ -610,6 +632,17 @@ def preparer_revue(x, d):
     ct = x.liste('controles', lambda k: k['compte'] == c['id']); ouverts = sum(1 for k in ct for e in k.get('ecarts', []) if e['statut'] != 'Levé')
     tk = sum(v['tickets'] for v in V if v['mois'] in a); surf = sum(p['surface'] for p in pd); sc = d.get('score')
     kpi = {'ca': n, 'evolution': round((n / n1 - 1) * 100, 1) if n1 else None, 'evo': round((n / n1 - 1) * 100, 1) if n1 else None, 'm2': round(n / surf) if surf else None, 'panier': round(n / tk) if tk else None, 'score': sc if isinstance(sc, (int, float)) and 0 <= sc <= 100 else None, 'familles': sorted(([f, round(100 * v / n, 1)] for f, v in fam.items()), key=lambda q: -q[1])[:4] if n else [], 'pic': [i + 1 for i in range(12) if s[i] >= 112], 'creux': [i + 1 for i in range(12) if s[i] <= 90], 'rangs': rangs, 'noteControles': round(sum(k['note'] for k in ct) / len(ct)) if ct else None, 'ecartsOuverts': ouverts, 'engagement': c.get('engagement'), 'recommandations': [q['titre'] for q in suggestions(x, c['id'])][:4]}
+    mens = []; cu = cu1 = 0
+    for m in ms[-12:]: q = sum(v['ca'] for v in V if v['mois'] == m); q1 = sum(v['ca'] for v in V if v['mois'] == f'{int(m[:4]) - 1}{m[4:]}'); cu += q; cu1 += q1; mens.append({'mois': m, 'ca': q, 'ca1': q1, 'cumul': cu, 'cumul1': cu1})
+    fam1 = {}
+    for v in V:
+        if v['mois'] in b:
+            for f, q, ca in v['prod']: fam1[f] = fam1.get(f, 0) + ca
+    evf = sorted(([f, round((fam[f] / fam1[f] - 1) * 100, 1)] for f in fam if fam1.get(f)), key=lambda q: -q[1]); seuil = cfg(x, 'comparabilite').get('ecartVariation', 15); m3 = ms[-3:]; ec = []
+    for p in pd:
+        q = sum(v['ca'] for v in V if v['pdv'] == p['id'] and v['mois'] in m3); q1 = sum(v['ca'] for v in V if v['pdv'] == p['id'] and v['mois'] in [f'{int(m[:4]) - 1}{m[4:]}' for m in m3])
+        if q1 and abs(q / q1 - 1) * 100 >= seuil: ec.append({'pdv': p['id'], 'ecart': round((q / q1 - 1) * 100, 1)})
+    kpi.update(mensuel=mens, top=evf[:3], flop=[q for q in evf[::-1][:3] if q not in evf[:3]], ecarts=ec, seuilEcart=seuil)
     prec = sorted(x.liste('revues', lambda r: r['compte'] == c['id']), key=lambda r: r['date']); ant = [a_ for r in prec[-1:] for a_ in r.get('actions', []) if a_['statut'] != 'Fait']
     r = {'id': x.nid('RV'), 'compte': c['id'], 'date': ok_date(d.get('date') or dans(7)), 'participants': '', 'decisions': '', 'vigilance': '', 'engagements': '', 'kpi': kpi, 'partage': False, 'statut': 'Préparée', 'actions': [dict(a_, reporte=True) for a_ in ant], 'resp': x.user['id'], 'cree': iso()}
     x.ecrit('revues', r); return {'id': r['id']}
@@ -647,13 +680,15 @@ def effet_action(x, d):
 # ================================================================== fiche de site et évaluation des concessionnaires (14.01.003, 14.07.004)
 @action
 def fiche_site(x, d):
-    """Performance d'un site à quatre niveaux, de l'aéroport à l'espace en passant par le terminal et la zone, avec les niveaux en dessous."""
-    interne(x); x.exige('espaces', 'l'); x.exige('ventes', 'l'); a = x.get('aeroports', d['aeroport']); es = [q for q in x.liste('espaces') if q['aeroport'] == a['id']]; niv = 'aeroport'
-    if d.get('terminal'): es = [q for q in es if q.get('terminal') == d['terminal']]; niv = 'terminal'
-    if d.get('zone'): es = [q for q in es if q['zone'] == d['zone']]; niv = 'zone'
-    if d.get('espace'): es = [q for q in es if q['id'] == d['espace']]; niv = 'espace'
+    """Performance d'un site, du réseau à l'espace : région, aéroport, terminal ou annexe, zone, espace et son concessionnaire. Chaque niveau liste le niveau en dessous."""
+    interne(x); x.exige('espaces', 'l'); x.exige('ventes', 'l'); AE = {a['id']: a for a in x.liste('aeroports')}; es = x.liste('espaces'); niv = 'reseau'; nom = 'Réseau'
+    if d.get('aeroport'): a = x.get('aeroports', d['aeroport']); es = [q for q in es if q['aeroport'] == a['id']]; niv = 'aeroport'; nom = a['nom']
+    elif d.get('region'): es = [q for q in es if AE.get(q['aeroport'], {}).get('region') == d['region']]; niv = 'region'; nom = d['region']
+    if d.get('aeroport') and d.get('terminal'): es = [q for q in es if q.get('terminal') == d['terminal']]; niv = 'terminal'
+    if d.get('aeroport') and d.get('zone'): es = [q for q in es if q['zone'] == d['zone']]; niv = 'zone'
+    if d.get('aeroport') and d.get('espace'): es = [q for q in es if q['id'] == d['espace']]; niv = 'espace'
     if not es: raise E('Aucun espace à ce niveau.', 404)
-    ms = sorted({v['mois'] for v in x.liste('ventes')}); A, B = set(ms[-12:]), set(ms[-24:-12]); V = {}; fin = x.peut('factures', 'l')
+    ms = sorted({v['mois'] for v in x.liste('ventes')}); A, B = set(ms[-12:]), set(ms[-24:-12]); V = {}; fin = x.peut('factures', 'l'); cs = {c['id']: c['nom'] for c in x.liste('comptes')}
     for v in x.liste('ventes'): z = V.setdefault(v['pdv'], [0, 0]); z[0] += v['ca'] if v['mois'] in A else 0; z[1] += v['ca'] if v['mois'] in B else 0
     R = {}
     if fin:
@@ -661,11 +696,11 @@ def fiche_site(x, d):
     def mesure(l):
         occ = [q for q in l if q['statut'] in ('Loué', 'Occupé', 'À libérer')]; pv = [q['pdv'] for q in l if q.get('pdv')]; n = sum(V.get(p, [0, 0])[0] for p in pv); n1 = sum(V.get(p, [0, 0])[1] for p in pv); st = sum(q['surface'] for q in l); so = sum(q['surface'] for q in occ)
         return {'espaces': len(l), 'surface': st, 'occupation': round(100 * so / st) if st else None, 'ca': n, 'evolution': round((n / n1 - 1) * 100, 1) if n1 else None, 'caM2': round(n / so) if so else None, 'redevances': sum(R.get(p, 0) for p in pv) if fin else None}
-    cle = {'aeroport': 'terminal', 'terminal': 'zone', 'zone': 'id'}.get(niv); enf = []
+    cle = {'reseau': 'region', 'region': 'aeroport', 'aeroport': 'terminal', 'terminal': 'zone', 'zone': 'id'}.get(niv); val = (lambda q: AE.get(q['aeroport'], {}).get('region') or 'Non précisée') if cle == 'region' else (lambda q: q.get(cle) or 'Non précisé'); enf = []
     if cle:
-        for k in sorted({q.get(cle) or 'Non précisé' for q in es}):
-            l = [q for q in es if (q.get(cle) or 'Non précisé') == k]; enf.append({'cle': k, 'libelle': l[0]['ref'] if cle == 'id' else k, 'statut': l[0]['statut'] if cle == 'id' else None, **mesure(l)})
-    return {'niveau': niv, 'aeroport': a['id'], 'nom': a['nom'], 'region': a.get('region'), 'terminal': d.get('terminal'), 'zone': d.get('zone'), 'espace': d.get('espace'), **mesure(es), 'enfants': enf, 'niveauEnfants': {'terminal': 'Terminaux', 'zone': 'Zones', 'id': 'Espaces'}.get(cle)}
+        for k in sorted({val(q) for q in es}):
+            l = [q for q in es if val(q) == k]; enf.append({'cle': k, 'libelle': l[0]['ref'] if cle == 'id' else AE[k]['nom'] if cle == 'aeroport' else k, 'statut': l[0]['statut'] if cle == 'id' else None, 'concessionnaire': cs.get(l[0].get('compte')) if cle == 'id' else None, 'compte': l[0].get('compte') if cle == 'id' else None, **mesure(l)})
+    return {'niveau': niv, 'aeroport': d.get('aeroport'), 'nom': nom, 'region': AE[d['aeroport']].get('region') if d.get('aeroport') else d.get('region'), 'terminal': d.get('terminal'), 'zone': d.get('zone'), 'espace': d.get('espace'), **mesure(es), 'enfants': enf, 'niveauEnfants': {'region': 'Régions', 'aeroport': 'Aéroports', 'terminal': 'Terminaux', 'zone': 'Zones', 'id': 'Espaces'}.get(cle)}
 
 
 @action
@@ -704,6 +739,12 @@ def cycle(x):
     for q in baisses(x):
         r = cs.get(q['compte'], {}).get('resp')
         if r: n += bool(x.notifie(r, f'Baisse des ventes de {str(q["ecart"]).replace(".", ",").replace("-", "")} % sur trois mois : {q["enseigne"]}, {q["aeroport"]}', '#/performance', 'alerte', f'BAISSE{q["pdv"]}{q["mois"]}'))
+    for q in baisses_redevances(x):
+        c = cs.get(q['compte'], {})
+        if c.get('resp'): n += bool(x.notifie(c['resp'], f'Baisse des redevances de {str(q["ecart"]).replace(".", ",").replace("-", "")} % sur trois mois : {c["nom"]}', '#/comptes/' + q['compte'] + '/finances', 'alerte', f'REDEV{q["compte"]}{q["mois"]}'))
+    ms = sorted({v['mois'] for v in x.liste('ventes')})[-3:]
+    for q in ecarts_budget(x, ms, cfg(x, 'comparabilite').get('ecartVariation', 15)):
+        if q['alerte'] and q.get('resp'): n += bool(x.notifie(q['resp'], f'Écart de {str(q["ecart"]).replace(".", ",")} % au budget sur trois mois : {q["nom"]}', '#/performance', 'alerte', f'BUDGET{q["objectif"]}{ms[-1]}'))
     for p in x.liste('parcours', lambda p: p['actif']): n += sum(avancer(x, p, T).values())
     for r in x.liste('revues'):
         for i, a in enumerate(r.get('actions', [])):
