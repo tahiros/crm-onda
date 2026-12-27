@@ -1,0 +1,24 @@
+// Parcourt les écrans dans un navigateur, relève les erreurs et enregistre des captures.
+// Usage : node captures.mjs <url> <dossier> [ecran,ecran…]   (nécessite playwright et Chrome)
+import { chromium } from 'playwright';
+const [url = 'http://localhost:8090', out = '/tmp/shots', seul] = process.argv.slice(2);
+const ECRANS = ['accueil', 'pilotage/echeances', 'pilotage/minimum', 'pilotage/reperes', 'pilotage/qualite', 'pilotage/audit', 'pilotage/previsions', 'pilotage/pratiques', 'performance', 'objectifs', 'rapports', 'comptes', 'contacts', 'activites', 'reclamations', 'leads', 'opps', 'offres', 'espaces', 'consultations', 'conventions', 'declarations', 'controles', 'penalites', 'campagnes', 'evenements', 'portail-gestion', 'terrain', 'interfaces', 'administration', 'administration/habilitations', 'couverture'];
+const liste = seul ? seul.split(',') : ECRANS;
+const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+let ko = 0;
+for (const [nom, vp] of [['bureau', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
+  const c = await b.newContext({ viewport: vp, deviceScaleFactor: nom === 'mobile' ? 2 : 1 }), p = await c.newPage(), err = [];
+  p.on('pageerror', e => err.push('exception : ' + e.message)); p.on('console', m => m.type() === 'error' && err.push('console : ' + m.text()));
+  await p.goto(url); await p.waitForSelector('.profils'); if (nom === 'bureau') await p.screenshot({ path: `${out}/${nom}-00-profils.png` });
+  await p.click('[data-id=u6]'); await p.waitForSelector('.nav');
+  for (const [i, r] of liste.entries()) {
+    await p.goto(`${url}/#/${r}`); await p.waitForTimeout(r.startsWith('pilotage') ? 700 : 350);
+    const pb = await p.evaluate(() => ({ note: document.querySelector('main .note.r')?.textContent || '', deborde: document.documentElement.scrollWidth - innerWidth, vide: !document.querySelector('main')?.textContent.trim() }));
+    if (pb.note.includes('pas pu s’afficher') || pb.vide) { ko++; console.log(`KO ${nom} ${r} : ${pb.note || 'écran vide'}`) }
+    if (pb.deborde > 4) { ko++; console.log(`KO ${nom} ${r} : la page déborde de ${pb.deborde}px en largeur`) }
+    await p.screenshot({ path: `${out}/${nom}-${String(i + 1).padStart(2, '0')}-${r.replace(/\//g, '_')}.png`, fullPage: nom === 'bureau' && r.startsWith('pilotage') });
+  }
+  for (const e of [...new Set(err)]) { ko++; console.log(`KO ${nom} : ${e}`) }
+  await c.close();
+}
+await b.close(); console.log('KO', ko); process.exit(ko ? 1 : 0);

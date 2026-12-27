@@ -116,7 +116,7 @@ def generer(perms):
                 w = [x[1] * R.uniform(.88, 1.12) for x in PROD[act]]; s = sum(w)
                 put('ventes', f'{pid}-{m}', pdv=pid, mois=m, ca=ca, tickets=tk, prod=[[p[0], max(1, round(ca * w[q] / s / p[2])), round(ca * w[q] / s)] for q, p in enumerate(PROD[act])])
                 if i >= 12: tot += ca
-            loyer = round(surf * loy / 1000) * 1000; mg = round(tot * taux * .7 / 1000) * 1000
+            loyer = round(surf * loy / 1000) * 1000; mg = round(tot * taux * (1.12 if np in (12, 23, 38) else .97 if np in (31, 46) else .7) / 1000) * 1000  # v2 : quelques minimums garantis au-dessus des ventes réelles
             assur = [{'nature': 'Responsabilité civile', 'assureur': R.choice(['Assurance Rempart', 'Mutuelle du Large']), 'montant': 5000000, 'minimum': 4000000, 'fin': D(R.randrange(40, 330))},
                      {'nature': 'Multirisque des locaux', 'assureur': 'Assurance Rempart', 'montant': 2000000, 'minimum': 2000000, 'fin': D(-12 if np in (6, 19) else 21 if np in (11,) else R.randrange(40, 330))}]
             put('conventions', vid, ref=f'CONV-{debut.year}-{100+np}', compte=cid, objet=f'Exploitation d’un point de vente {act.lower()} à {ap["nom"]}', activite=act, aeroport=a, espace=eid, pdv=pid, debut=debut.isoformat(), fin=fin.isoformat(), statut='En vigueur', preavis=180,
@@ -245,4 +245,15 @@ def generer(perms):
     for t in ('messages', 'notifications', 'documents', 'previsions', 'rapports', 'majs'): db.setdefault(t, [])
     put('previsions', 'PV1', date=D(-31), total=9100000, pondere=5200000, commentaire='Première projection', par='u2', gele=True)
     put('rapports', 'RP1', nom='Conventions à échéance dans l’année', source='conventions', champs=['ref', 'compte', 'aeroport', 'activite', 'fin', 'statut'], filtres=[], groupe='aeroport', par='u1'); put('rapports', 'RP2', nom='Réclamations par catégorie', source='reclamations', champs=['ref', 'compte', 'categorie', 'priorite', 'statut'], filtres=[], groupe='categorie', par='u1')
+    # v2 : trois défauts de remontée COSMOS, pour illustrer le contrôle de qualité des ventes
+    libres = [p for p in db['pdvs'] if p['statut'] == 'Ouvert' and p['compte'] not in ('C001', 'C003', 'C004', 'C010') and p['ouvert'][:7] < mois[0]]
+    if len(libres) >= 9:
+        a, b, c = libres[-2], libres[-5], libres[-8]; V = {v['id']: v for v in db['ventes']}
+        db['ventes'] = [v for v in db['ventes'] if v['id'] != f"{a['id']}-{mois[-4]}"]              # un mois non remonté
+        if f"{b['id']}-{mois[-3]}" in V: V[f"{b['id']}-{mois[-3]}"]['tickets'] = max(3, V[f"{b['id']}-{mois[-3]}"]['tickets'] // 9)  # tickets très en dessous du réel
+        v = V.get(f"{c['id']}-{mois[-2]}")
+        if v:                                                                                      # ventes décrochées du trafic
+            v['ca'] = round(v['ca'] * .52); v['tickets'] = round(v['tickets'] * .52); v['prod'] = [[l[0], round(l[1] * .52), round(l[2] * .52)] for l in v['prod']]
+            for d in db['declarations']:
+                if d['pdv'] == c['id'] and d['mois'] == mois[-2] and d.get('cosmos') is not None: d['cosmos'] = v['ca']
     return db

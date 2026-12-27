@@ -5,7 +5,7 @@ import base64, copy, http.server, io, json, os, re, secrets, socketserver, sqlit
 from datetime import date, datetime, timedelta
 from html import escape
 from urllib.parse import urlparse, unquote
-import donnees, securite
+import donnees, pilotage, securite
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('CRM_DATA') or os.path.join(ICI, 'data'); FICH = os.path.join(DATA, 'fichiers')
@@ -36,7 +36,8 @@ INTERNES = {'roles', 'users', 'params'}
 REQUIS = {'comptes': ['nom', 'secteur', 'statut'], 'contacts': ['nom', 'compte'], 'leads': ['nom', 'societe', 'activite', 'source'], 'opps': ['nom', 'compte', 'montant', 'cloture'], 'activites': ['type', 'objet', 'date'], 'reclamations': ['objet', 'categorie', 'priorite'],
  'espaces': ['ref', 'aeroport', 'zone', 'surface'], 'campagnes': ['nom', 'segment', 'debut'], 'evenements': ['nom', 'date', 'lieu'], 'segments': ['nom'], 'objectifs': ['nom', 'cible'], 'offres': ['objet', 'compte', 'validite'], 'consultations': ['objet', 'espace', 'limite', 'ouverture'], 'plans': ['titre', 'compte', 'fin'], 'conventions': ['objet', 'compte', 'debut', 'fin']}
 # champs qu'une simple modification ne peut pas changer : il faut passer par l'action métier
-PROTEGES = {'conventions': {'statut', 'validations', 'contratERP', 'conditions', 'avenants', 'compte'}, 'declarations': '*', 'factures': '*', 'flux': '*', 'penalites': '*', 'ventes': '*', 'offres': {'statut', 'validations'}, 'comptes': {'numeroERP'}, 'consultations': {'ouverteLe', 'ouvertePar', 'candidats', 'decision', 'limite', 'ouverture'}, 'ecarts': '*', 'messages': '*', 'previsions': '*', 'majs': '*', 'documents': '*', 'controles': '*', 'users': {'role', 'compte'}, 'objectifs': {'versions', 'statut'}, 'campagnes': {'stats', 'envois'}, 'reclamations': {'fil', 'escalade', 'recue', 'delais', 'satisfaction', 'passager'}, 'notifications': '*'}
+OBJ['anomalies'] = 'declarations'
+PROTEGES = {'anomalies': '*', 'conventions': {'statut', 'validations', 'contratERP', 'conditions', 'avenants', 'compte'}, 'declarations': '*', 'factures': '*', 'flux': '*', 'penalites': '*', 'ventes': '*', 'offres': {'statut', 'validations'}, 'comptes': {'numeroERP'}, 'consultations': {'ouverteLe', 'ouvertePar', 'candidats', 'decision', 'limite', 'ouverture'}, 'ecarts': '*', 'messages': '*', 'previsions': '*', 'majs': '*', 'documents': '*', 'controles': '*', 'users': {'role', 'compte'}, 'objectifs': {'versions', 'statut'}, 'campagnes': {'stats', 'envois'}, 'reclamations': {'fil', 'escalade', 'recue', 'delais', 'satisfaction', 'passager'}, 'notifications': '*'}
 ACTIF = 'En vigueur'
 
 class Erreur(Exception):
@@ -209,6 +210,19 @@ def recoit(x, d, montant, declarant, justif=''):
 
 ACTIONS = {}
 def action(f): ACTIONS[f.__name__] = f; return f
+def controler_ventes(x):
+    """Contrôle les ventes reçues de COSMOS et ouvre une anomalie par défaut constaté. Une anomalie déjà connue n'est pas rouverte."""
+    deja = x.liste('anomalies'); connues = {a['id'] for a in deja}; ecartees = {(a['pdv'], a['mois']) for a in deja if a['statut'] == 'Rejetée'}; n = 0
+    for a in pilotage.qualite_ventes(x.liste('pdvs'), x.liste('ventes'), x.liste('aeroports')):
+        if a['id'] not in connues and (a['pdv'], a['mois']) not in ecartees: x.ecrit('anomalies', {**a, 'statut': 'Ouverte', 'ouverte': jour(), 'decision': None, 'fil': []}); n += 1
+    if n: x.notifie('portail', f'{n} anomalie(s) dans les ventes reçues de COSMOS', '#/pilotage/qualite', 'action', cle=f'anomalies-{jour()}-{n}')
+    return n
+def tableau_pilotage(x):
+    pd, ve, ae, cv, cp = x.liste('pdvs'), x.liste('ventes'), x.liste('aeroports'), x.liste('conventions'), x.liste('comptes'); fin = x.peut('declarations', 'l')
+    return {'reperes': pilotage.indicateurs(ae, pd, ve), 'minimum': pilotage.minimum_garanti(cv, pd, ve, cp) if x.peut('conventions', 'l') else None,
+            'echeances': pilotage.echeancier(cv, cp, x.liste('consultations'), espaces=x.liste('espaces')) if x.peut('conventions', 'l') else None,
+            'audit': pilotage.plan_audit(cp, pd, x.liste('declarations'), x.liste('ecarts'), x.liste('anomalies'), x.liste('controles')) if fin else None,
+            'previsions': pilotage.previsions(ae, pd, ve), 'pratiques': pilotage.PRATIQUES, 'regles': pilotage.REGLES, 'seuils': pilotage.SEUILS}
 def interne(x):
     if x.ext: raise Erreur('Action réservée aux équipes internes.', 403)
 
@@ -660,7 +674,7 @@ def acces_externe(x, d):
 @action
 def lancer_regles(x, d=None):
     if x.user: interne(x); x.exige('administration', 'm')
-    n = 0; T = jour(); act = {r['id']: r for r in x.liste('regles') if r['actif']}; S = lambda k: act[k]['seuil']; cs = {c['id']: c for c in x.liste('comptes')}
+    n = controler_ventes(x); T = jour(); act = {r['id']: r for r in x.liste('regles') if r['actif']}; S = lambda k: act[k]['seuil']; cs = {c['id']: c for c in x.liste('comptes')}
     if 'RG1' in act or 'RG2' in act:
         for v in x.liste('conventions', lambda v: v['statut'] == ACTIF):
             c = cs[v['compte']]
@@ -695,6 +709,7 @@ def lancer_regles(x, d=None):
 def rejouer_flux(x, d):
     interne(x); x.exige('administration', 'm'); f = x.get('flux', d['id'])
     if f['statut'] != 'Rejeté': raise Erreur('Seul un flux rejeté peut être rejoué.')
+    if f['code'] == 'F08': raise Erreur('Cette remontée de ventes se traite dans Pilotage des concessions, onglet Qualité des ventes.')
     av = set(x.change.get('flux', {}))
     ok = {'F01': lambda: erp_client(x, x.get('comptes', f['ref'])), 'F02': lambda: erp_convention(x, x.get('conventions', f['ref'])), 'F04': lambda: erp_ca(x, x.get('declarations', f['ref']))}[f['code']]()
     if ok: f.update(statut='Repris', essais=f['essais'] + 1); x.ecrit('flux', f)
@@ -728,6 +743,34 @@ def role_utilisateur(x, d):
     x.get('roles', d['role'])
     if u['id'] == x.user['id']: raise Erreur('Vous ne pouvez pas changer votre propre rôle.', 403)
     u['role'] = d['role']; x.ecrit('users', u)
+@action
+def traiter_anomalie(x, d):
+    """Traite une anomalie de remontée : la justifier, corriger la vente, ou rejeter la remontée et demander un nouvel envoi."""
+    interne(x); x.exige('declarations', 'v'); a = x.get('anomalies', d['id']); dec = d.get('decision'); motif = str(d.get('motif') or '').strip()[:400]
+    if a['statut'] not in ('Ouverte', 'Rejetée'): raise Erreur('Cette anomalie est déjà traitée.')
+    if dec not in ('justifier', 'corriger', 'rejeter'): raise Erreur('Décision inconnue.')
+    if not motif: raise Erreur('Indiquez le motif de la décision.')
+    p = x.get('pdvs', a['pdv'])
+    if dec == 'corriger':
+        try: ca = float(d['ca']); tk = int(d['tickets'])
+        except (KeyError, TypeError, ValueError): raise Erreur('Indiquez le chiffre d’affaires et le nombre de tickets corrigés.')
+        if ca < 0 or tk <= 0 or ca > 1e10: raise Erreur('Le chiffre d’affaires doit être positif et le nombre de tickets supérieur à zéro.')
+        vid = f"{a['pdv']}-{a['mois']}"; v = x.get('ventes', vid, False) or a.pop('isolee', None) or {'id': vid, 'pdv': a['pdv'], 'mois': a['mois'], 'ca': 0, 'tickets': 0, 'prod': []}
+        avant = {'ca': v['ca'], 'tickets': v['tickets']}; k = ca / v['ca'] if v['ca'] else 0
+        v.update(ca=round(ca), tickets=tk, prod=[[l[0], l[1], round(l[2] * k)] for l in v['prod']] if k else [], correction={'par': x.user['id'], 'date': iso(), 'avant': avant, 'motif': motif, 'anomalie': a['id']})
+        x.ecrit('ventes', v, 'Correction'); a['statut'] = 'Corrigée'
+        x.flux('F08', f"Correction des ventes {a['mois']}, {p['enseigne']}", 'COSMOS → CRM', 'ventes', a['mois'], message='Vente corrigée après contrôle : ' + motif)
+    elif dec == 'justifier': a['statut'] = 'Justifiée'
+    else:
+        if a['statut'] == 'Rejetée': raise Erreur('Cette remontée est déjà rejetée. Corrigez-la à réception du nouvel envoi.')
+        vid = f"{a['pdv']}-{a['mois']}"; v = x.get('ventes', vid, False)
+        if v:  # la donnée douteuse est mise à l'écart : elle ne sert plus aux analyses ni aux rapprochements tant qu'elle n'est pas corrigée
+            a['isolee'] = v; BD.execute("DELETE FROM rec WHERE type='ventes' AND id=?", (vid,)); x.journal('ventes', vid, 'Mise à l’écart', {'anomalie': a['id'], 'ca': v['ca'], 'tickets': v['tickets']})
+        a['statut'] = 'Rejetée'; x.flux('F08', f"Ventes {a['mois']}, {p['enseigne']}", 'COSMOS → CRM', 'ventes', a['mois'], erreur='Remontée rejetée au contrôle : ' + a['libelle'] + '. Nouvel envoi demandé.')
+        x.tache(f"Obtenir un nouvel envoi des ventes de {p['enseigne']} ({a['mois']})", a['compte'], x.user['id'], 5, '#/pilotage/qualite', 'AN' + a['id'])
+    a['decision'] = {'type': dec, 'par': x.user['id'], 'date': iso(), 'motif': motif}
+    a['fil'].append({'date': iso(), 'par': x.user['id'], 'texte': {'justifier': 'Anomalie justifiée', 'corriger': 'Vente corrigée', 'rejeter': 'Remontée rejetée, nouvel envoi demandé'}[dec] + ' : ' + motif})
+    x.ecrit('anomalies', a); return {'statut': a['statut'], 'recharger': dec == 'rejeter'}
 @action
 def reinit_mot_de_passe(x, d):
     """L'administrateur remet un mot de passe provisoire, à changer à la première connexion. Toutes les sessions de l'utilisateur sont fermées."""
@@ -845,6 +888,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 if securite.MODE == 'securise' and securite.doit_changer(BD, u['id']):
                     return s.rep(200, {'moi': u, 'role': x.role, 'data': {}, 'mode': securite.MODE, 'doitChanger': True}) if p == '/api/etat' else s.rep(403, {'erreur': 'Changez d’abord votre mot de passe.'})
                 if p == '/api/etat': return s.rep(200, {'moi': u, 'role': x.role, 'data': etat(x), 'mode': securite.MODE})
+                if p == '/api/pilotage':
+                    if x.ext or not x.peut('performance', 'l'): return s.rep(403, {'erreur': 'Accès refusé'})
+                    return s.rep(200, tableau_pilotage(x))
                 if p == '/api/sessions':
                     q = dict(k.split('=', 1) for k in urlparse(s.path).query.split('&') if '=' in k).get('user')
                     if q and q != u['id'] and not (x.peut('administration', 'v') and not x.ext): return s.rep(403, {'erreur': 'Accès refusé'})
