@@ -41,7 +41,8 @@ export const faire = async (a, c = {}) => { const r = fusion(await req('POST', '
 // Appel d'une action de lecture ou de simulation : le résultat seul, sans redessiner l'écran.
 export const lire = async (a, c = {}) => (await req('POST', '/api/action/' + a, c)).res;
 export const creer = async (t, c) => fusion(await req('POST', '/api/rec/' + t, c));
-export const modifier = async (t, i, c) => fusion(await req('PATCH', `/api/rec/${t}/${i}`, c));
+// Chaque modification envoie la valeur que l'utilisateur avait sous les yeux : le serveur refuse d'écraser un champ changé entre-temps par un collègue.
+export const modifier = async (t, i, c) => { const a = by(t, i), avant = a ? Object.fromEntries(Object.keys(c).filter(k => !k.startsWith('_')).map(k => [k, a[k] ?? null])) : undefined; try { return fusion(await req('PATCH', `/api/rec/${t}/${i}`, { ...c, _avant: avant })) } catch (x) { if (x.code === 409) { await charger(); dispatchEvent(new Event('hashchange')) } throw x } };
 export async function charger() { const r = await get('/api/etat'); S.moi = r.moi; S.role = r.role; S.d = r.data; S.mode = r.mode; S.doitChanger = !!r.doitChanger; S.v = (S.v || 0) + 1 }
 
 // ---- interface ----

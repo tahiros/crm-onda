@@ -75,7 +75,8 @@ class Habilitations(Serveur):
         d, u = s.client('u2'), s.client('u1'); k = next(q for q in d.etat()['campagnes'] if q['statut'] == 'Planifiée'); s.assertEqual(u.action('suspendre_campagne', id=k['id'], motif='x')[0], 403)
         s.assertEqual(d.action('deleguer', a='u1', du=J(0), au=J(90), motif='Congés')[0], 400, 'durée plafonnée'); s.assertEqual(s.client('u5').action('deleguer', a='u1', motif='x')[0], 400, 'rien à déléguer'); i = d.action('deleguer', a='u1', du=J(0), au=J(5), motif='Congés', objets=['marketing'])[1]['res']['id']
         s.assertEqual(s.client('u1').action('suspendre_campagne', id=k['id'], motif='Par délégation')[0], 200); s.assertTrue(any(n['texte'].startswith('Rachid') or 'vous confie' in n['texte'] for n in u.etat()['notifications']))
-        o = next((q for q in d.etat()['offres'] if q['statut'] == 'En validation'), None); s.assertEqual(d.action('revoquer_delegation', id=i)[0], 200); s.assertEqual(s.client('u1').action('suspendre_campagne', id=k['id'], reprendre=True, motif='x')[0], 403, 'la révocation retire le droit')
+        j = d.action('deleguer', a='u7', motif='Absent jeudi', cible={'lien': '#/offres/OF1', 'libelle': 'Offre OF-2026-001'}, objets=['ventes'])[1]['res']['id']; g = next(q for q in d.etat()['delegations'] if q['id'] == j); s.assertEqual(g['cible']['lien'], '#/offres/OF1'); s.assertTrue(any('OF-2026-001' in n['texte'] for n in s.client('u7').etat()['notifications']), 'la réaffectation nomme le dossier')
+        s.assertEqual(d.action('revoquer_delegation', id=i)[0], 200); s.assertEqual(s.client('u1').action('suspendre_campagne', id=k['id'], reprendre=True, motif='x')[0], 403, 'la révocation retire le droit')
     def test_revue_des_habilitations(s):
         a = s.client('u6'); s.assertEqual(s.client('u2').action('ouvrir_revue_acces')[0], 403); i = a.action('ouvrir_revue_acces')[1]['res']['id']; s.assertEqual(a.action('ouvrir_revue_acces')[0], 400); r = next(q for q in a.etat()['revuesAcces'] if q['id'] == i); s.assertEqual(len(r['lignes']), len(a.etat()['users']))
         s.assertEqual(a.action('decider_acces', id=i, clore=True)[0], 400); s.assertEqual(a.action('decider_acces', id=i, user='u5', decision='Retiré')[0], 400, 'décision à motiver'); s.assertEqual(a.action('decider_acces', id=i, user='u6', decision='Retiré', commentaire='x')[0], 400)
@@ -108,11 +109,36 @@ class Assistants(Serveur):
     def test_note_selon_les_droits(s):
         u, m = s.client('u1'), s.client('u4'); r = u.action('assistant', assistant='AS1', id='C003')[1]['res']; t = [q['titre'] for q in r['sections']]; s.assertIn('Ventes', t); s.assertIn('Factures échues', t); s.assertIn('Aucune donnée n’a été modifiée', r['avertissement'])
         r2 = m.action('assistant', assistant='AS1', id='C003')[1]['res']; s.assertNotIn('Factures échues', [q['titre'] for q in r2['sections']]); s.assertIn('factures', r2['ecartees'], 'une source hors des droits de l’utilisateur est écartée et signalée')
-        s.assertEqual(s.client('x1').action('assistant', assistant='AS1', id='C003')[0], 403); s.assertEqual(u.action('assistant', assistant='ZZ', id='C003')[0], 404); j = s.client('u6').action('journal_assistants')[1]['res']; s.assertGreaterEqual(len(j), 2); s.assertEqual(j[0]['cible'], 'C003'); s.assertIn('factures', j[0]['sources écartées'])
+        rc = next(q for q in u.etat()['reclamations'])['id']; s.assertEqual(m.action('assistant', assistant='AS2', id=rc)[0], 403, 'assistant fermé au profil marketing'); s.assertEqual(u.action('assistant', assistant='AS2', id=rc)[0], 200)
+        s.assertEqual(s.client('x1').action('assistant', assistant='AS1', id='C003')[0], 403); s.assertEqual(u.action('assistant', assistant='ZZ', id='C003')[0], 404); j = s.client('u6').action('journal_assistants')[1]['res']; s.assertGreaterEqual(len(j), 3); c = [q for q in j if q['cible'] == 'C003']; s.assertEqual(len(c), 2); s.assertTrue(any('factures' in q['sources écartées'] for q in c), 'le journal garde les sources écartées')
+
+
+class AssistantsParametrage(Serveur):
     def test_assistant_desactive_par_le_parametrage(s):
         a, d = s.client('u6'), s.client('u2'); v = next(q for q in a.etat()['config'] if q['id'] == 'assistants')['v']; i = a.action('proposer_config', cle='assistants', valeur=v[:1] + [{**v[1], 'actif': False}], motif='Suspension')[1]['res']['id']
         s.assertTrue(a.action('tester_changement', id=i)[1]['res']['reussi']); d.action('valider_changement', id=i); a.action('deployer_changement', id=i); rc = next(q for q in a.etat()['reclamations'])['id']; s.assertEqual(s.client('u1').action('assistant', assistant='AS2', id=rc)[0], 404); s.assertEqual(s.client('u1').action('assistant', assistant='AS1', id='C003')[0], 200)
         j = a.action('proposer_config', cle='assistants', valeur=[{**v[0], 'sources': ['paie']}], motif='x')[1]['res']['id']; s.assertFalse(a.action('tester_changement', id=j)[1]['res']['reussi'])
+
+
+class Reprise(Serveur):
+    def test_lot_valide_par_un_tiers_puis_integre(s):
+        a, d = s.client('u6'), s.client('u2'); n0 = len(a.etat()['comptes']); L = [{'nom': 'Atlas Sandwich', 'secteur': 'Restauration'}, {'nom': '', 'secteur': 'Restauration'}, {'nom': 'Souk Express', 'secteur': 'Presse et souvenirs'}]
+        r = a.action('preparer_reprise', type='comptes', lignes=L, nom='Prospects du salon')[1]['res']; s.assertEqual((r['acceptes'], r['rejets']), (2, 1)); s.assertEqual(len(a.etat()['comptes']), n0, 'rien n’est chargé avant la validation')
+        s.assertEqual(a.action('decider_reprise', id=r['id'], decision='Valider')[0], 403, 'l’auteur ne valide pas son lot'); s.assertEqual(s.client('u1').action('decider_reprise', id=r['id'], decision='Valider')[0], 403); s.assertEqual(d.action('decider_reprise', id=r['id'], decision='Rejeter')[0], 400)
+        s.assertEqual(d.action('decider_reprise', id=r['id'], decision='Valider')[1]['res']['integres'], 2); s.assertEqual(len(a.etat()['comptes']), n0 + 2); lot = next(q for q in a.etat()['reprises'] if q['id'] == r['id']); s.assertEqual((lot['statut'], lot['lignes'], lot['decision']['avis']), ('Intégré', [], 'Validé')); s.assertEqual(d.action('decider_reprise', id=r['id'], decision='Valider')[0], 400)
+        s.assertEqual(a.action('preparer_reprise', type='comptes', lignes=[{'nom': 'Atlas Sandwich', 'secteur': 'Restauration'}], nom='Doublon')[0], 400, 'un lot sans ligne valable n’est pas soumis')
+    def test_historique_des_echanges(s):
+        a = s.client('u6'); c = next(q for q in a.etat()['comptes'] if q['id'] == 'C003')['nom']; L = [{'type': 'Appel', 'objet': 'Reprise : point 2024', 'compte': c, 'date': '2024-03-12', 'compteRendu': 'Repris de l’ancien outil'}, {'type': 'Fax', 'objet': 'x', 'compte': c, 'date': '2024-03-12'}, {'type': 'Appel', 'objet': 'y', 'compte': 'Inconnu SA', 'date': '2024-03-12'}, {'type': 'Appel', 'objet': 'z', 'compte': c, 'date': '12/03/2024'}, {'type': 'Appel', 'objet': 'Reprise : point 2024', 'compte': c, 'date': '2024-03-12'}]
+        r = a.action('importer', type='activites', lignes=L, blanc=True)[1]['res']; s.assertEqual(r['acceptes'], 1); s.assertEqual(len(r['rejets']), 4); s.assertEqual({q['motif'].split(' :')[0].split(',')[0] for q in r['rejets']}, {'Type d’échange inconnu', 'Compte inconnu', 'Date illisible', 'Doublon d’un échange déjà enregistré'})
+        s.assertEqual(a.action('importer', type='activites', lignes=L)[1]['res']['acceptes'], 1); x = next(q for q in a.etat()['activites'] if q['objet'] == 'Reprise : point 2024'); s.assertEqual((x['compte'], x['statut'], x['date']), ('C003', 'Fait', '2024-03-12T09:00')); s.assertEqual(a.action('importer', type='activites', lignes=L)[1]['res']['acceptes'], 0, 'un second chargement ne crée pas de doublon')
+
+
+class Conflits(Serveur):
+    def test_deux_modifications_du_meme_champ(s):
+        a, b = s.client('u1'), s.client('u7'); c = next(q for q in a.etat()['comptes'] if q['id'] == 'C012'); s.assertEqual(a.patch('/api/rec/comptes/C012', {'ville': 'Tanger', '_avant': {'ville': c['ville']}})[0], 200)
+        st, r = b.patch('/api/rec/comptes/C012', {'ville': 'Tétouan', '_avant': {'ville': c['ville']}}); s.assertEqual(st, 409); s.assertIn('Salma Idrissi', r['erreur']); s.assertEqual(next(q for q in a.etat()['comptes'] if q['id'] == 'C012')['ville'], 'Tanger', 'la première modification n’est pas écrasée')
+        s.assertEqual(b.patch('/api/rec/comptes/C012', {'adresse': '12, avenue du Port', '_avant': {'adresse': c.get('adresse')}})[0], 200, 'un autre champ se fusionne sans conflit'); s.assertEqual(b.patch('/api/rec/comptes/C012', {'ville': 'Tanger', '_avant': {'ville': c['ville']}})[0], 200, 'même valeur : pas de conflit')
+        s.assertEqual(b.patch('/api/rec/comptes/C012', {'ville': 'Tétouan'})[0], 200, 'sans valeur d’origine, le comportement historique est conservé')
 
 
 if __name__ == '__main__': unittest.main()

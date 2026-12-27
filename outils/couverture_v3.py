@@ -80,6 +80,22 @@ V3 = {  # exigence : (statut, écran, note)
     '14.07.002': (OK, 'A2', 'Par point de vente et par famille, à 3 mois, erreur constatée affichée'), '14.07.004': (OK, 'A2', 'Rang, écart au groupe, évolution sur quatre trimestres, carte'),
     '14.08.001': (OK, 'A2', 'Recommandations calculées : assortiment, panier, saison, surface'), '14.09.001': (OK, 'A2', 'Synthèse générée : tendances, produits, saison, rang, faits marquants'),
     '14.10.002': (OK, 'A2', 'Avancement, retards, commentaires, pièces, porteur prévenu'), '14.10.003': (OK, 'A2', 'Avant et après face à des témoins, limite de l’estimation indiquée'),
+    # --- lot 5 : portail, sécurité et transverse
+    '15.01.001': (OK, 'F1', 'Périmètre par point de vente pour chaque utilisateur du portail'), '15.01.002': (OK, 'F1', 'Rôles Gestionnaire, Déclarant, Lecteur ; mot de passe et double facteur en mode sécurisé'),
+    '15.01.003': (OK, 'F1', 'Connexions, rubriques consultées et opérations'), '15.06.002': (OK, 'P10', 'Conversations libres avec l’Office, en plus des demandes suivies'),
+    '15.08.003': (OK, 'P6', 'Objectif partagé, atteinte, rythme attendu, rang parmi des comparables anonymes'), '11.05.002': (OK, 'D2', 'Questions, pièces, vérifications et corrections, côté Office et côté portail'),
+    '16.01.002': (OK, 'A1', 'Liste à valider, réaffectation motivée, datée et tracée'), '16.02.002': (SIM, 'F7', 'Application, e-mail, SMS par catégorie et par utilisateur ; e-mail et SMS simulés'),
+    '03.05.001': (SIM, 'B3', 'Rappel la veille par les canaux choisis ; e-mail et SMS simulés'), '17.05.003': (SIM, 'F2', 'Notifications par canal selon les préférences ; envois simulés'),
+    '17.08.001': (PART, 'F2', 'Alertes du navigateur tant que l’application est ouverte ; rien quand elle est fermée'), '17.08.002': (OK, 'F7', 'Canaux, rythme et catégories coupées, par utilisateur'),
+    '17.08.003': (OK, 'F7', 'Mode discret : aucun contenu hors de l’application'), '17.01.002': (OK, 'F2', 'Favoris et fiches récentes sur l’écran mobile'),
+    '17.09.003': (OK, 'B1', 'Conflit détecté champ par champ à l’enregistrement, rien n’est écrasé ; hors ligne limité aux visites'),
+    '17.10.001': (OK, 'F7', 'Mot de passe, verrouillage, double facteur, sessions ; annuaire d’entreprise non raccordé'), '17.10.003': (PART, 'F7', 'Perte ou vol déclarés, sessions fermées, incident suivi ; pas de contrôle de conformité des terminaux'),
+    '16.03.001': (OK, 'B9', 'Recherche par nom, mots-clés, description, organisation et catégorie'), '16.03.002': (OK, 'B9', 'Versions, partage au portail, accès restreint par profil'),
+    '16.03.003': (SIM, 'B9', 'Versement au coffre documentaire avec référence et empreinte ; coffre simulé'), '16.07.001': (OK, 'F6', 'Droit d’export par profil et par domaine, appliqué par le serveur'),
+    '16.07.002': (OK, 'F7', 'Délégations datées, revue périodique des habilitations, décisions tracées'), '16.09.001': (OK, 'F4', 'Import contrôlé (champs, doublons) ; export soumis au droit du profil et journalisé'),
+    '16.11.003': (SIM, 'B1', 'Assistants paramétrables : objet, consigne, sources ; note composée par règles, sans modèle de langage'), '16.11.004': (OK, 'F7', 'Ouverture par profil, respect des droits, usages tracés, rien n’est écrit'),
+    '16.12.001': (OK, 'F4', 'Correspondances, simulation à blanc, lots, rapport des rejets'), '16.12.002': (PART, 'F4', 'Comptes, contacts, leads et historique des échanges ; conventions et garanties à saisir'),
+    '16.12.003': (OK, 'F4', 'Contrôles, dédoublonnage, rapport, validation par un tiers avant intégration'),
 }
 if __name__ == '__main__':
     R = json.load(open(F, encoding='utf-8')); vus = set()

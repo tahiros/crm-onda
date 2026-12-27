@@ -10,10 +10,10 @@ X.CONFIG.update({
  'securite': ('Sécurité des accès', {'doubleFacteur': ['admin', 'directeur'], 'revueTousLes': 6, 'delegationMaxJours': 30}, lambda v: isinstance(v, dict)),
  'exports': ('Droit d’export par profil', {'admin': ['*'], 'directeur': ['*'], 'expert': ['comptes', 'espaces', 'activites', 'ventes', 'conventions', 'declarations', 'reclamations', 'performance', 'rapports'], 'marketing': ['comptes', 'marketing', 'activites', 'ventes', 'rapports'], 'portail': ['declarations', 'reclamations', 'activites', 'rapports'], 'consultation': []}, lambda v: isinstance(v, dict)),
  'assistants': ('Assistants', [
-    {'id': 'AS1', 'nom': 'Note de situation du compte', 'objet': 'comptes', 'consigne': 'Faire le point sur le compte : échanges, ventes, demandes, conventions, factures', 'sources': ['activites', 'ventes', 'reclamations', 'conventions', 'factures'], 'actif': True},
-    {'id': 'AS2', 'nom': 'Résumer une demande', 'objet': 'reclamations', 'consigne': 'Résumer la demande et proposer la prochaine étape', 'sources': ['reclamations', 'activites'], 'actif': True}], lambda v: isinstance(v, list)),
+    {'id': 'AS1', 'nom': 'Note de situation du compte', 'objet': 'comptes', 'consigne': 'Faire le point sur le compte : échanges, ventes, demandes, conventions, factures', 'sources': ['activites', 'ventes', 'reclamations', 'conventions', 'factures'], 'profils': [], 'actif': True},
+    {'id': 'AS2', 'nom': 'Résumer une demande', 'objet': 'reclamations', 'consigne': 'Résumer la demande et proposer la prochaine étape', 'sources': ['reclamations', 'activites'], 'profils': ['expert', 'directeur', 'portail', 'admin'], 'actif': True}], lambda v: isinstance(v, list)),
 })
-X.NOUVEAUX.update({'fils': 'activites', 'delegations': 'administration', 'revuesAcces': 'administration', 'incidents': 'administration', 'objectifsPortail': 'performance'})
+X.NOUVEAUX.update({'reprises': 'administration', 'fils': 'activites', 'delegations': 'administration', 'revuesAcces': 'administration', 'incidents': 'administration', 'objectifsPortail': 'performance'})
 ROLES_PORTAIL = {'Gestionnaire': 'Tout le portail', 'Déclarant': 'Déclarations de chiffre d’affaires et pièces', 'Lecteur': 'Consultation seule'}
 LECTURE = {'consulter', 'consulter_portail', 'performance_portail', 'questionnaire', 'preferences', 'totp_preparer', 'totp_activer', 'totp_desactiver', 'etat_securite', 'declarer_perte', 'lire_notifications'}
 DECLARANT = LECTURE | {'declarer', 'fichier', 'instruire_ecart', 'ecrire_fil', 'ouvrir_fil'}
@@ -28,7 +28,7 @@ def _essai_securite(x, v, ctl, impact):
 X.ESSAIS.update({
  'securite': _essai_securite,
  'exports': lambda x, v, ctl, impact: (ctl(all(r in S.ROLES and isinstance(l, list) and all(o in S.TOUS or o in ('*', 'rapports') for o in l) for r, l in v.items()), 'Chaque ligne vise un profil existant et des domaines connus : ' + ', '.join(S.TOUS) + ', rapports, ou * pour tout'), ctl('concessionnaire' not in v or not v['concessionnaire'], 'Le portail n’exporte rien par cette voie'), impact.append(f'{sum(1 for r, l in v.items() if l)} profil(s) pourront exporter')),
- 'assistants': lambda x, v, ctl, impact: (ctl(all(a.get('id') and a.get('nom') and a.get('objet') in ('comptes', 'reclamations') and isinstance(a.get('sources'), list) and set(a['sources']) <= SOURCES for a in v), 'Chaque assistant a un nom, un objet et des sources autorisées'), ctl(len({a.get('id') for a in v}) == len(v), 'Aucun code en double')),
+ 'assistants': lambda x, v, ctl, impact: (ctl(all(a.get('id') and a.get('nom') and a.get('objet') in ('comptes', 'reclamations') and isinstance(a.get('sources'), list) and set(a['sources']) <= SOURCES and set(a.get('profils') or []) <= set(S.ROLES) - {'concessionnaire'} for a in v), 'Chaque assistant a un nom, un objet, des sources autorisées et des profils internes existants'), ctl(len({a.get('id') for a in v}) == len(v), 'Aucun code en double')),
 })
 SOURCES = {'activites', 'ventes', 'reclamations', 'conventions', 'factures', 'opps'}
 
@@ -310,7 +310,8 @@ def deleguer(x, d):
     if au < du or au < jour(): raise E('La période de délégation est incohérente.')
     if (date.fromisoformat(au) - date.fromisoformat(du)).days > mx: raise E(f'Une délégation dure au plus {mx} jours.')
     ob = [o for o in d.get('objets') or [] if o in S.TOUS]
-    g = {'id': x.nid('DG'), 'de': de, 'a': a['id'], 'du': du, 'au': au, 'motif': texte(d.get('motif'), 200, 'Indiquez le motif.'), 'objets': ob, 'cible': d.get('cible') or None, 'actif': True, 'cree': iso(), 'par': x.user['id']}
+    cb = d.get('cible') if isinstance(d.get('cible'), dict) and str(d['cible'].get('lien', '')).startswith('#/') else None
+    g = {'id': x.nid('DG'), 'de': de, 'a': a['id'], 'du': du, 'au': au, 'motif': texte(d.get('motif'), 200, 'Indiquez le motif.'), 'objets': ob, 'cible': {'lien': cb['lien'][:120], 'libelle': texte(cb.get('libelle'), 120)} if cb else None, 'actif': True, 'cree': iso(), 'par': x.user['id']}
     x.ecrit('delegations', g); x.notifie(a['id'], f'{src["nom"]} vous confie ses validations du {du[8:]}/{du[5:7]} au {au[8:]}/{au[5:7]}' + (f' : {g["cible"]["libelle"]}' if g['cible'] else ''), (g['cible'] or {}).get('lien') or '#/moncompte', 'action'); return {'id': g['id']}
 
 
@@ -438,6 +439,7 @@ def assistant(x, d):
     Aucun modèle de langage n'est branché sur la maquette : la note est composée par règles. Rien n'est écrit dans le CRM."""
     interne(x); a = next((q for q in cfg(x, 'assistants') if q['id'] == d.get('assistant')), None)
     if not a or not a.get('actif'): raise E('Cet assistant n’est pas en service.', 404)
+    if a.get('profils') and x.user['role'] not in a['profils']: raise E('Cet assistant n’est pas ouvert à votre profil.', 403)
     x.exige(a['objet'], 'l'); r = x.get(a['objet'], d['id'])
     if not S.vue(x, a['objet'], r): raise E('Accès refusé.', 403)
     src = [s for s in a['sources'] if x.peut(s, 'l')]; ecartees = [s for s in a['sources'] if s not in src]; L_ = []; T = jour(); cid = r['id'] if a['objet'] == 'comptes' else r.get('compte')
@@ -471,6 +473,60 @@ def journal_assistants(x, d=None):
     return [{'date': ts, 'par': U.get(u, u), 'assistant': i, **json.loads(det or '{}')} for ts, u, i, det in S.BD.execute("SELECT ts,user,rid,detail FROM audit WHERE type='assistants' ORDER BY id DESC LIMIT 100")]
 
 
+# ================================================================== reprise de données : périmètre élargi et validation formelle (16.12)
+def _importer(x, d):
+    """Ajoute l'historique des échanges au périmètre de la reprise ; les autres objets gardent leur import d'origine."""
+    if d.get('type') != 'activites': return _importer.origine(x, d)
+    interne(x); x.exige('activites', 'c'); noms = {calculs.norme(c['nom']): c['id'] for c in x.liste('comptes')}; types = {a['type'] for a in x.liste('activites')} | {'Appel', 'Rendez-vous', 'Réunion', 'Visite'}; ok = []; rej = []; vus = {(a.get('compte'), a['date'][:10], calculs.norme(a['objet'])) for a in x.liste('activites')}
+    for i, l in enumerate(d['lignes'][:2000]):
+        r = {k: str(v).strip()[:800] for k, v in l.items() if k in ('type', 'objet', 'compte', 'date', 'compteRendu') and str(v).strip()}; m = [k for k in ('type', 'objet', 'compte', 'date') if not r.get(k)]; c = noms.get(calculs.norme(r.get('compte', '')))
+        if m: rej.append({'ligne': i + 2, 'motif': 'Manquant : ' + ', '.join(m)}); continue
+        if r['type'] not in types: rej.append({'ligne': i + 2, 'motif': 'Type d’échange inconnu : ' + r['type'][:30]}); continue
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?', r['date']): rej.append({'ligne': i + 2, 'motif': 'Date illisible, attendue au format 2026-03-31'}); continue
+        if not c: rej.append({'ligne': i + 2, 'motif': 'Compte inconnu : ' + r['compte'][:40]}); continue
+        k = (c, r['date'][:10], calculs.norme(r['objet']))
+        if k in vus: rej.append({'ligne': i + 2, 'motif': 'Doublon d’un échange déjà enregistré'}); continue
+        vus.add(k); ok.append({'id': x.nid('A'), 'type': r['type'], 'objet': r['objet'][:200], 'compte': c, 'date': r['date'][:10] + 'T' + (r['date'][11:16] or '09:00'), 'resp': x.user['id'], 'statut': 'Fait', 'priorite': 'Moyenne', 'resultat': 'Repris de l’ancien système', 'compteRendu': r.get('compteRendu', ''), 'lien': '', 'canal': 'Reprise de données'})
+    if not d.get('blanc'):
+        for r in ok: x.ecrit('activites', r, 'Import')
+    return {'acceptes': len(ok), 'rejets': rej, 'blanc': bool(d.get('blanc'))}
+
+
+@action
+def preparer_reprise(x, d):
+    """Constitue un lot de reprise : contrôle à blanc, puis attente de la validation d'une autre personne avant intégration."""
+    interne(x); t = d.get('type'); r = S.ACTIONS['importer'](x, {'type': t, 'lignes': d.get('lignes') or [], 'blanc': True})
+    if not r['acceptes']: raise E('Aucune ligne de ce fichier ne passe les contrôles : rien à soumettre.')
+    lot = {'id': x.nid('LR'), 'nom': texte(d.get('nom'), 100, 'Nommez le lot.'), 'type': t, 'date': iso(), 'par': x.user['id'], 'lignes': (d.get('lignes') or [])[:2000], 'acceptes': r['acceptes'], 'rejets': r['rejets'][:200], 'statut': 'À valider', 'decision': None}
+    x.ecrit('reprises', lot); x.notifie('directeur', f'Lot de reprise à valider : {lot["nom"]} ({lot["acceptes"]} ligne(s))', '#/administration/import', 'action'); return {'id': lot['id'], 'acceptes': r['acceptes'], 'rejets': len(r['rejets'])}
+
+
+@action
+def decider_reprise(x, d):
+    interne(x); lot = x.get('reprises', d['id'])
+    if lot['statut'] != 'À valider': raise E('Ce lot a déjà reçu sa décision.')
+    if lot['par'] == x.user['id']: raise E('Celui qui prépare un lot ne le valide pas lui-même.', 403)
+    x.exige(lot['type'], 'v'); ok = d.get('decision') == 'Valider'
+    if not ok and not texte(d.get('commentaire')): raise E('Motivez le rejet.')
+    if ok:
+        aut = x.get('users', lot['par']); y = S.Ctx(aut); y.change = x.change; r = S.ACTIONS['importer'](y, {'type': lot['type'], 'lignes': lot['lignes']}); lot.update(statut='Intégré', integres=r['acceptes'], rejets=r['rejets'][:200])
+    else: lot['statut'] = 'Rejeté'
+    lot['decision'] = {'par': x.user['id'], 'date': iso(), 'avis': 'Validé' if ok else 'Rejeté', 'commentaire': texte(d.get('commentaire'), 300)}; lot['lignes'] = []; x.ecrit('reprises', lot)
+    x.notifie(lot['par'], f'Lot de reprise « {lot["nom"]} » {"intégré : " + str(lot.get("integres")) + " ligne(s)" if ok else "rejeté"}', '#/administration/import', 'info'); return {'statut': lot['statut'], 'integres': lot.get('integres')}
+
+
+# ================================================================== modifications concurrentes (17.09.003)
+def _modifier(x, t, i, m):
+    """Refuse d'écraser un champ qu'un collègue a changé depuis que l'utilisateur a chargé la fiche. Les autres champs se fusionnent."""
+    av = m.pop('_avant', None) if isinstance(m, dict) else None
+    if isinstance(av, dict):
+        r = x.get(t, i, False) or {}; conflit = [k for k, v in av.items() if k in m and r.get(k) != v and r.get(k) != m[k]]
+        if conflit:
+            q = S.BD.execute('SELECT user,ts FROM audit WHERE type=? AND rid=? ORDER BY id DESC LIMIT 1', (t, i)).fetchone(); u = x.get('users', q[0], False) if q else None
+            raise E(f'{"Ce champ a" if len(conflit) == 1 else "Ces champs ont"} été modifié{"" if len(conflit) == 1 else "s"} entre-temps{" par " + u["nom"] if u else ""} : {", ".join(conflit)}. Rien n’a été enregistré. La fiche vient d’être rechargée : vérifiez la nouvelle valeur, puis refaites votre modification si elle reste utile.', 409)
+    return _modifier.origine(x, t, i, m)
+
+
 # ================================================================== pouls : y a-t-il du nouveau depuis mon dernier chargement ?
 def lecture_pouls(x, p, req):
     if p != '/api/pouls': return None
@@ -494,5 +550,7 @@ def installer():
     _vue.origine = S.vue; S.vue = _vue
     _peut.origine = S.Ctx.peut; S.Ctx.peut = _peut
     _notifie.origine = S.Ctx.notifie; S.Ctx.notifie = _notifie
+    _importer.origine = S.ACTIONS['importer']; S.ACTIONS['importer'] = _importer
+    _modifier.origine = S.modifier; S.modifier = _modifier
     for k in list(S.ACTIONS): S.ACTIONS[k] = garde_portail(k, S.ACTIONS[k])
     S.PROTEGES['users'] = set(S.PROTEGES['users']) | {'pdvs', 'rolePortail'}
