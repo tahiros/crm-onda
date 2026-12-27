@@ -1,6 +1,6 @@
 """Version 3, clôture : circuits de validation et statuts paramétrables, bibliothèque de modèles validés, synthèse par rôle,
 reprise des conventions et garanties, trousse hors ligne et synchronisation, habitudes d'achat croisées, états de reporting standard."""
-import hashlib, json, re
+import hashlib, re
 from datetime import date, datetime, timedelta
 import calculs, extensions as X
 from extensions import action, cfg, iso, jour, dans, E, S
@@ -351,7 +351,7 @@ def modele_utiliser(x, d):
     if not d.get('compte'): raise E('Choisissez le compte destinataire.')
     r = modele_rendre(x, {**d, 'brouillon': False}); _, c = contexte_modele(x, d)
     if m['canal'] == 'Compte rendu': raise E('Un modèle de compte rendu se reprend dans une activité, il ne s’envoie pas.')
-    if m['canal'] in ('E-mail', 'Courrier') and r['vides']: raise E('Champ(s) sans valeur pour ce dossier : ' + ', '.join('{' + k + '}' for k in r['vides']) + '. Choisissez le dossier concerné.')
+    if m['canal'] in ('E-mail', 'Courrier') and r['vides'] and not texte(d.get('texte')): raise E('Champ(s) sans valeur pour ce dossier : ' + ', '.join('{' + k + '}' for k in r['vides']) + '. Choisissez le dossier concerné.')
     msg = {'id': x.nid('MSG'), 'compte': c['id'], 'dest': c.get('email', ''), 'objet': r['objet'], 'texte': texte(d.get('texte'), 4000) or r['texte'], 'canal': m['canal'], 'date': iso(), 'statut': 'Simulé', 'lien': '#/comptes/' + c['id'], 'modele': m['id'], 'versionModele': m['version'], 'par': x.user['id']}
     x.ecrit('messages', msg); x.journal('modeles', m['id'], 'Usage', {'compte': c['nom'], 'version': m['version']}); return {'id': msg['id']}
 
@@ -538,7 +538,7 @@ def trousse_terrain(x, d=None):
     if u['role'] not in K['profils'] or not x.peut('comptes', 'l'): raise E('Votre profil n’emporte pas de données hors ligne.', 403)
     rec = [q['lien'].split('/')[-1] for q in (x.get('prefs', 'PF-' + u['id'], False) or {}).get('recents', []) if q.get('type') == 'comptes']
     C = [c for c in x.liste('comptes') if c.get('statut') != 'Fusionné' and S.vue(x, 'comptes', c) and (c.get('resp') == u['id'] or c['id'] in rec)]
-    C = sorted(C, key=lambda c: (c.get('resp') != u['id'], c['nom']))[:int(K['comptesMax'])]; ids = {c['id'] for c in C}; T = jour()
+    C = sorted(C, key=lambda c: (c.get('resp') != u['id'], c['nom']))[:int(K['comptesMax'])]; ids = {c['id'] for c in C}
     A = {a['id']: a['nom'] for a in x.liste('aeroports')}; lim = dans(14)
     t = {'user': {'id': u['id'], 'nom': u['nom']}, 'preparee': iso(), 'expire': (datetime.now() + timedelta(days=int(K['validiteJours']))).isoformat(timespec='minutes'), 'typesEchange': list(TYPES_ECHANGE), 'essaisMax': int(K['essaisMax']),
          'comptes': [{k: c.get(k, '') for k in ('id', 'nom', 'secteur', 'statut', 'categorie', 'ville', 'adresse', 'tel', 'email')} for c in C],
@@ -981,6 +981,42 @@ def _resume_etat(x, cle):
     return f'{len(x.liste("campagnes"))} campagne(s), {len(x.liste("evenements"))} événement(s)'
 
 
+# ================================================================== de la consultation à l'exploitation (07.06.003)
+@action
+def convention_attribution(x, d):
+    """Rattache à une consultation attribuée la convention de l'attributaire : une convention existante, ou une nouvelle préparée sur l'espace de la consultation."""
+    interne(x); x.exige('conventions', 'c'); k = x.get('consultations', d['id']); dec = k.get('decision') or {}
+    if not dec.get('compte') or k.get('etape') != 'Attribuée': raise E('La consultation n’a pas d’attributaire.')
+    if k.get('convention'): raise E('Une convention est déjà rattachée à cette consultation.')
+    if d.get('convention'):
+        v = x.get('conventions', d['convention'])
+        if v['compte'] != dec['compte']: raise E('Cette convention n’est pas celle de l’attributaire.')
+        if v.get('consultation'): raise E('Cette convention est déjà rattachée à une autre consultation.')
+    else:
+        deb = ok_date(d.get('debut') or dans(30), 'date de début')[:10]; fin = ok_date(d.get('fin') or date.fromisoformat(deb).replace(year=date.fromisoformat(deb).year + 5, day=min(date.fromisoformat(deb).day, 28)).isoformat(), 'date de fin')[:10]
+        if fin <= deb: raise E('La fin de la convention suit son début.')
+        v = S.creer(x, 'conventions', {'objet': k['objet'], 'compte': dec['compte'], 'debut': deb, 'fin': fin, 'aeroport': k['aeroport'], 'activite': k['activite'], 'espace': k['espace']})
+    v['consultation'] = k['id']; x.ecrit('conventions', v, 'Rattachement à la consultation'); k['convention'] = v['id']; x.ecrit('consultations', k, 'Convention de l’attributaire'); return {'convention': v['id']}
+
+
+# ================================================================== contenu des transmissions vers l'ERP (11.07.002)
+@action
+def contenu_flux(x, d):
+    """Données portées par une transmission vers l'ERP : références, client, période, conditions financières et chiffre d'affaires validé."""
+    interne(x); x.exige('flux', 'l'); f = x.get('flux', d['id']); r = x.get(f['source'], f['ref'], False) if f.get('source') in ('comptes', 'conventions', 'declarations') else None
+    if not r: return {'flux': f['code'], 'objet': f['objet'], 'lignes': [], 'note': 'Lot de synthèse échangé avec l’ERP : le détail se lit sur chaque fiche transmise.'}
+    cpt = lambda i: x.get('comptes', i, False) or {}; cond = lambda v: sorted(v['conditions'], key=lambda c: c['effet'])
+    def conv(v, le):
+        c = [q for q in cond(v) if q['effet'] <= le] or cond(v)[:1]; c = c[-1]; av = [a for a in v.get('avenants') or [] if a.get('statut') == 'Approuvé']
+        return [('Convention', v['ref']), ('Contrat dans l’ERP', v.get('contratERP') or 'À créer'), ('Avenant en vigueur', f"n° {av[-1]['n']}, effet au {_fr(av[-1]['effet'])}" if av else 'Aucun'), ('Conditions en vigueur depuis le', _fr(c['effet'])), ('Loyer fixe annuel', f"{c['loyer']:,.0f} MAD".replace(',', ' ')), ('Taux de redevance variable', f"{c['taux']} %".replace('.', ',')), ('Minimum garanti annuel', f"{c['mg']:,.0f} MAD".replace(',', ' ')), ('Périodicité de facturation', v.get('periodicite', 'Mensuelle'))]
+    if f['source'] == 'comptes': L_ = [('Client', r['nom']), ('Identifiant ERP', r.get('numeroERP') or 'À créer'), ('ICE', r.get('ice', '')), ('Registre du commerce', r.get('rc', '')), ('Adresse', ', '.join(q for q in (r.get('adresse'), r.get('ville')) if q)), ('Secteur', r.get('secteur', ''))]
+    elif f['source'] == 'conventions': c = cpt(r['compte']); L_ = [('Client', c.get('nom', '')), ('Identifiant ERP du client', c.get('numeroERP') or 'À créer'), ('Période de la convention', f"du {_fr(r['debut'])} au {_fr(r['fin'])}")] + conv(r, jour()) + [('Garanties', ', '.join(f"{g['nature']} {g['montant']:,.0f} MAD".replace(',', ' ') for g in r.get('garanties') or []) or 'Aucune')]
+    else:
+        v = x.get('conventions', r['convention'], False); c = cpt(r['compte']); p = x.get('pdvs', r['pdv'], False) or {}
+        L_ = [('Client', c.get('nom', '')), ('Identifiant ERP du client', c.get('numeroERP') or 'À créer'), ('Point de vente', p.get('enseigne', r['pdv'])), ('Période de facturation', r['mois']), ('Chiffre d’affaires déclaré', f"{r.get('montant') or 0:,.0f} MAD".replace(',', ' ')), ('Statut de la déclaration', r['statut']), ('Chiffre d’affaires validé, base du calcul', f"{r.get('montant') or 0:,.0f} MAD".replace(',', ' ') if r['statut'] in ('Contrôlée', 'Facturée') else 'En attente de validation')] + (conv(v, r['mois'] + '-28') if v else [])
+    return {'flux': f['code'], 'objet': f['objet'], 'sens': f['sens'], 'date': f['date'], 'statut': f['statut'], 'lignes': [{'champ': a, 'valeur': str(b)} for a, b in L_], 'note': 'Le calcul définitif des redevances et la facturation restent dans l’ERP.'}
+
+
 # ================================================================== export PDF des états
 def pdf(titre, sous_titre, sections):
     """PDF A4 paysage, sans bibliothèque externe : un tableau par section, colonnes ajustées au contenu, pagination et pied de page."""
@@ -1033,7 +1069,7 @@ def pdf(titre, sous_titre, sections):
 
 
 def installer():
-    import actions_v3c, actions_v3d
+    import actions_v3c
     for nom, f in (('statut_offre', _statut_offre), ('statut_convention', _statut_convention), ('decider_penalite', _decider_penalite), ('traiter_maj', _traiter_maj), ('statut_reclamation', _statut_reclamation), ('repondre', _repondre), ('importer', _importer)):
         f.origine = S.ACTIONS[nom]; S.ACTIONS[nom] = f
     _vue.origine = S.vue; S.vue = _vue
@@ -1042,4 +1078,5 @@ def installer():
     S.PROTEGES['modeles'] = '*'
     S.PROTEGES['reclamations'] = (set(S.PROTEGES.get('reclamations') or ()) | {'motif', 'correctives'}) if S.PROTEGES.get('reclamations') != '*' else '*'
     for t in ('offres', 'conventions'): S.PROTEGES[t] = set(S.PROTEGES[t]) | {'circuit'}
+    S.PROTEGES['conventions'] = set(S.PROTEGES['conventions']) | {'consultation'}; S.PROTEGES['consultations'] = set(S.PROTEGES['consultations']) | {'convention'}
     S.PROTEGES['users'] = (set(S.PROTEGES.get('users') or ()) | {'aeroports'}) if S.PROTEGES.get('users') != '*' else '*'

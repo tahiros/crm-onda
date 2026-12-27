@@ -2,7 +2,26 @@
 
 ## Version 3, 27 décembre 2026
 
-**Couverture des 399 exigences du lot 2** : 331 fonctionnelles (190 en version 2), 58 simulées (38), 10 partielles (149), aucune non couverte (22). Chaque ligne se vérifie dans l'écran F5.
+**Couverture des 399 exigences du lot 2** : 338 fonctionnelles (190 en version 2), 59 simulées (38), 2 partielles (149), aucune non couverte (22). Chaque ligne se vérifie dans l'écran F5. Les deux partielles demandent autre chose qu'une application web : alertes quand l'application est fermée (17.08.001) et contrôle de conformité des terminaux (17.10.003).
+
+**Clôture de la version 3**
+- *Relecture complète.* Seize exigences du cahier des charges tiennent sur plusieurs lignes ; seule la première avait été lue. Elles ont été relues en entier et complétées : états de reporting des leads, des opportunités, de la performance commerciale, des demandes et des campagnes, zones chaudes et froides, traçabilité de la consultation à l'exploitation, contenu des transmissions vers l'ERP.
+- *États de reporting* (écran A7) : cinq états standard, avec période, regroupement et filtres au choix ; chaque ligne ouvre les fiches qui la composent ; export Excel et PDF ; diffusion programmée. Toute liste s'exporte aussi en PDF.
+- *Synthèse par rôle* (écran A8) : direction, responsable d'aéroport, gestionnaire de portefeuille. Un utilisateur peut être rattaché à des aéroports.
+- *Circuits de validation paramétrables* (F6, onglet Circuits et statuts) : étapes, profils et conditions pour les offres, les conventions, les pénalités contestées et les coordonnées proposées par le portail. Une même personne ne valide pas deux étapes.
+- *Statuts paramétrables* : statuts ajoutés aux demandes et aux leads, avec leur phase et un motif exigé ou non.
+- *Bibliothèque de modèles* (F4) : création, brouillon, soumission, publication par une autre personne, historique des versions, droits d'usage par profil, retrait. Un modèle ne se modifie plus directement.
+- *Demandes* : motif de référence, actions correctives suivies, réponse à partir d'un modèle.
+- *Reprise de données* : conventions et garanties, avec leurs références et leurs dates d'origine.
+- *Mode hors ligne* (F2) : trousse limitée, chiffrée sur le terminal par un code ; consultation sans réseau ; comptes rendus et notes de terrain préparés hors ligne et transmis à la reconnexion, avec journal des réussites, des erreurs et des rejets. Une saisie reçue deux fois n'est enregistrée qu'une fois.
+- *Habitudes d'achat* : deux axes croisés parmi treize, évolution sur un an. Les axes liés aux passagers sont réservés à des profils paramétrés, tracés, et les cases trop peu fournies sont masquées.
+
+**Corrections de la clôture**
+- L'écran de reprise de données oubliait le type d'objet choisi : seul l'import des comptes fonctionnait depuis l'écran. Les exemples de fichier manquaient pour l'historique des échanges.
+- Un modèle se modifiait sans validation ni historique ; aucun bouton ne permettait d'en créer.
+- Le dialogue du QR code des passagers pouvait lever une erreur à la fermeture. Le bouton « Ajuster » restait proposé quand les prévisions du mois sont gelées.
+- `tests/ui/formulaires.mjs` remplit et valide désormais chaque formulaire de chaque écran, et échoue si un enregistrement n'aboutit pas.
+
 
 **Socle**
 - Paramétrage maîtrisé : listes, champs supplémentaires, règles, barèmes, modèles. Tout changement est proposé, essayé à blanc avec son impact, validé par une autre personne, déployé, et s'annule.

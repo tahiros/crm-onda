@@ -20,6 +20,8 @@ L += ['', '## Socle technique', '',
       '- **Droit d’export :** appliqué par le serveur sur l’export Excel. Les données visibles à l’écran restent copiables : le droit d’export ne remplace pas le droit de lecture.',
       '- **Interfaces :** l’ERP, COSMOS, la messagerie, les SMS, la signature électronique et le coffre documentaire sont simulés. Les contrats d’interface restent à écrire avec les éditeurs retenus.',
       '- **Assistants :** les notes sont composées par règles. Le branchement d’un modèle de langage reste à faire, dans le cadre déjà posé (sources autorisées, droits de l’utilisateur, journal).',
-      '- **Hors ligne :** limité aux visites de contrôle. Pas de notification quand l’application est fermée.',
+      '- **Hors ligne :** la trousse (comptes, contacts, points de vente, agenda, demandes) est chiffrée sur le terminal par un code ; comptes rendus, notes de terrain et visites se préparent sans réseau et partent à la reconnexion. Restent hors de portée d’une application web : les alertes quand l’application est fermée (17.08.001, application mobile native) et le contrôle de conformité des terminaux (17.10.003, outil de gestion de flotte).',
+      '- **Export PDF :** produit par le serveur sans bibliothèque, en police standard : tableaux lisibles, sans mise en page de marque. À remplacer par un moteur de rapports si une charte graphique est exigée.',
+      '- **Habitudes d’achat :** les répartitions par jour, plage horaire, marque, produit, vol, compagnie, destination et nationalité sont simulées. Elles demandent le détail des tickets de COSMOS et, pour les axes passagers, les cartes d’embarquement lues en caisse.',
       '- **Tests d’interface :** `tests/ui` demande Node, Playwright et Chrome ; ils ne tournent pas avec `unittest`.', '']
 open(os.path.join(R, 'BACKLOG.md'), 'w', encoding='utf-8').write('\n'.join(L)); print(len(L), 'lignes')

@@ -36,6 +36,12 @@ Le navigateur s'ouvre sur http://localhost:8080. Si ce port est pris, le termina
 14. **Portail** : avec Imane Lahlou, écrivez à l'Office par la messagerie, consultez « Mes résultats » face à l'objectif. Avec Hind Raji (écran F1), limitez son accès à un point de vente, en lecture seule.
 15. **Mon compte** (écran F7) : activez le double facteur avec une application d'authentification, réglez vos notifications, déléguez vos validations. L'administrateur y mène la revue des habilitations.
 
+16. **États de reporting** (écran A7) : avec Rachid Alaoui, ouvrez la performance commerciale, regroupez par portefeuille, ouvrez les fiches d'une ligne, exportez en PDF, programmez la diffusion.
+17. **Synthèse par rôle** (écran A8) : comparez la vue de Rachid Alaoui (réseau), celle de Nabil Cherif (ses trois aéroports) et celle de Salma Idrissi (son portefeuille).
+18. **Circuit de validation** (F6, onglet Circuits et statuts) : avec Meryem Saadi, ajoutez une seconde étape au circuit des offres. Après essai, validation et déploiement, une offre à forte remise demande deux validations par deux personnes.
+19. **Modèles** (F4, onglet Modèles) : avec Youssef Mansouri, préparez une nouvelle version d'un modèle et soumettez-la. Rachid Alaoui la publie ; l'ancienne reste dans l'historique.
+20. **Mode hors ligne** (écran F2, « Ma tournée ») : avec Salma Idrissi, préparez la trousse avec un code. Coupez le réseau et rechargez la page : la trousse s'ouvre avec le code, un compte rendu se prépare. Rétablissez le réseau : il rejoint l'historique du compte. Le lien « Voir le mode hors ligne » montre la même chose sans couper le réseau.
+
 Changez de profil avec le bouton qui porte votre nom, en haut à droite. Les changements faits par un collègue apparaissent d'eux-mêmes en moins d'une minute.
 
 ## Limites
@@ -47,13 +53,15 @@ Changez de profil avec le bouton qui porte votre nom, en haut à droite. Les cha
 - L'ERP, COSMOS et les e-mails sont simulés. Aucun message ne part.
 - Les plans d'aérogare sont schématiques.
 - Les synthèses et brouillons sont assemblés par règles, sans intelligence artificielle.
+- Le mode hors ligne tient dans le navigateur : il demande d'avoir ouvert l'application une fois avec le réseau sur ce terminal. Pas d'alerte quand l'application est fermée, pas de contrôle de conformité du terminal : ces deux points demandent une application mobile native et un outil de gestion de flotte.
+- Les habitudes d'achat par jour, heure, marque, produit, vol, compagnie, destination et nationalité sont simulées.
 
 ## Fichiers
 
 - `serveur.py` : serveur, droits, règles métier, interfaces simulées, export Excel
 - `securite.py` : mots de passe, sessions, verrouillage, en-têtes de sécurité
 - `pilotage.py` : calculs du pilotage des concessions (minimum garanti, échéancier, qualité des ventes, plan d'audit, prévisions)
-- `extensions.py`, `actions_v3*.py`, `calculs.py`, `semis_v3.py` : version 3 (relation, développement, exploitation, marketing et performance, portail et sécurité)
+- `extensions.py`, `actions_v3*.py`, `calculs.py`, `semis_v3.py` : version 3 (relation, développement, exploitation, marketing et performance, portail et sécurité, clôture : circuits, modèles, états, hors ligne)
 - `tests/` : tests automatisés, à lancer par `python3 -m unittest discover -s tests`
 - `BACKLOG.md` : ce qui reste à faire ; `CLAUDE.md` : repères pour reprendre le projet avec Claude Code
 - `donnees.py` : jeu de données fictif, calé sur la date du jour

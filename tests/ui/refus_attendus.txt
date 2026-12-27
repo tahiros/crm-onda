@@ -1,0 +1,3 @@
+# Refus admis par le test des formulaires : règle de gestion que des valeurs d’essai ne peuvent pas satisfaire.
+# Une ligne : commande(s) :: motif attendu (expressions régulières).
+sec-on :: Code incorrect

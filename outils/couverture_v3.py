@@ -97,6 +97,29 @@ V3 = {  # exigence : (statut, écran, note)
     '16.12.001': (OK, 'F4', 'Correspondances, simulation à blanc, lots, rapport des rejets'), '16.12.002': (PART, 'F4', 'Comptes, contacts, leads et historique des échanges ; conventions et garanties à saisir'),
     '16.12.003': (OK, 'F4', 'Contrôles, dédoublonnage, rapport, validation par un tiers avant intégration'),
 }
+# --- clôture : exigences partielles fermées et exigences relues sur leur texte complet (lignes de suite comprises)
+V3.update({
+    '16.01.001': (OK, 'F6', 'Étapes, conditions et profils paramétrables : offres, conventions, pénalités contestées, coordonnées du portail'),
+    '16.10.002': (OK, 'F6', 'Statuts ajoutés aux demandes et aux leads, règles de validation, affectation, indicateurs, automatismes'),
+    '16.04.001': (OK, 'F4', 'Création et maintien de modèles de courrier, e-mail, notification, compte rendu et SMS'),
+    '16.04.002': (OK, 'F4', 'Dix champs autorisés, remplis depuis le compte et le dossier : demande, facture, convention'),
+    '16.04.003': (OK, 'F4', 'Brouillon, soumission, publication par une autre personne, historique des versions, droits d’usage par profil'),
+    '16.05.002': (OK, 'A8', 'Synthèse de direction, de responsable d’aéroport et de gestionnaire de portefeuille, selon les droits et le périmètre'),
+    '16.12.002': (OK, 'F4', 'Comptes, contacts, leads, échanges, conventions et garanties ; références et dates d’origine conservées'),
+    '17.03.003': (OK, 'F2', 'Saisies préparées transmises à la connexion ; erreurs, essais, rejet et abandon selon les règles paramétrées'),
+    '17.09.001': (OK, 'F2', 'Trousse limitée, chiffrée par un code, lisible sans réseau ; comptes rendus et notes préparés hors ligne'),
+    '17.09.002': (OK, 'F2', 'Transmission au retour du réseau, journal des saisies réussies, en erreur, rejetées ou abandonnées'),
+    '14.03.001': (SIM, 'A2', 'Deux axes croisés parmi treize, évolution sur un an, axes passagers réservés et tracés, cases masquées sous le seuil ; détail des tickets simulé'),
+    '14.01.002': (SIM, 'A2', 'Zones chaudes et froides par période, ventes par passage, dictionnaire, classements ; ventes et fréquentation simulées'),
+    '05.07.001': (OK, 'A7', 'État standard : volumes par axe, taux et délais à chaque étape, motifs d’abandon, contribution des campagnes, événements et canaux'),
+    '06.08.001': (OK, 'A7', 'État standard : ouvertes, gagnées, perdues, reportées, à risque ; taux de passage ; écarts de valeur et d’échéance'),
+    '08.05.003': (OK, 'A7', 'Comparaison par activité, aéroport, équipe et portefeuille'),
+    '08.07.001': (OK, 'A7', 'État standard : objectifs, réalisations, pipeline, prévisions, contributrices, retards, tendance ; filtres, Excel, PDF, diffusion programmée'),
+    '12.09.001': (OK, 'A7', 'État standard : volumes, délais, engagements de service, motifs récurrents, actions correctives, comparaisons ; Excel, PDF, diffusion'),
+    '13.10.001': (OK, 'A7', 'État standard : résultats par axe, non distribués, désabonnements, événements, leads et opportunités, bilans ; Excel, PDF, diffusion'),
+    '07.06.003': (OK, 'C5', 'Chaîne tracée : consultation, candidatures, décision, convention de l’attributaire, début d’exploitation'),
+    '11.07.002': (SIM, 'F3', 'Contenu transmis consultable : convention, avenant, client, période, loyer, taux, minimum garanti, CA validé ; ERP simulé'),
+})
 if __name__ == '__main__':
     R = json.load(open(F, encoding='utf-8')); vus = set()
     for x in R:

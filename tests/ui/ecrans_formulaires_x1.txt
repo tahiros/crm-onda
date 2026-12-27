@@ -1,0 +1,11 @@
+portail/accueil
+portail/declarer
+portail/conventions
+portail/factures
+portail/demandes
+portail/messages
+portail/performance
+portail/plans
+portail/documents
+portail/compte
+portail/demandes/R001

@@ -221,3 +221,20 @@ class Etats(Base):
         st, b = d.post('/api/export', {'titre': 'Liste', 'objet': 'opps', 'format': 'pdf', 'lignes': [['Nom', 'Montant'], ['A', 1]]}); s.assertEqual(st, 200); s.assertTrue(b.startswith(b'%PDF'))
         st, b = d.post('/api/export', {'titre': 'Performance commerciale', 'objet': 'opps', 'sections': sec}); s.assertEqual(st, 200); s.assertEqual(b[:2], b'PK'); s.assertEqual(d.post('/api/export', {'titre': 'x', 'objet': 'opps', 'format': 'pdf'})[0], 400)
         s.assertEqual(s.client('u5').post('/api/export', {'titre': 'x', 'objet': 'opps', 'format': 'pdf', 'sections': sec})[0], 403, 'le droit d’export vaut aussi pour le PDF'); j = s.client('u6').action('journal_exports')[1]['res']; s.assertTrue(any(q.get('format') == 'PDF' for q in j))
+
+
+class Chaine(Base):
+    def test_de_la_consultation_a_la_convention(s):
+        d, e = s.client('u2'), s.client('u1'); s.assertEqual(e.action('convention_attribution', id='K-01')[0], 400, 'pas de convention sans attributaire')
+        s.assertEqual(d.action('attribuer', id='K-01', index=1, reference='DEC-12')[0], 200); k = s.fiche(d, 'consultations', 'K-01'); s.assertEqual(s.client('u5').action('convention_attribution', id='K-01')[0], 403)
+        st, r = e.action('convention_attribution', id='K-01', debut=J(30), fin=J(30 + 365 * 4)); s.assertEqual(st, 200, r); v = s.fiche(e, 'conventions', r['res']['convention']); k = s.fiche(d, 'consultations', 'K-01')
+        s.assertEqual((v['consultation'], v['compte'], v['espace'], k['convention']), ('K-01', k['decision']['compte'], k['espace'], v['id'])); s.assertEqual(e.action('convention_attribution', id='K-01')[0], 400, 'une seule convention par consultation')
+        s.assertEqual(e.patch('/api/rec/conventions/' + v['id'], {'consultation': 'K-02'})[0], 403, 'le lien ne se modifie pas à la main')
+
+    def test_contenu_des_transmissions_vers_l_erp(s):
+        a, p = s.client('u6'), s.client('u3'); F = a.etat()['flux']; f = next(q for q in F if q['code'] == 'F01'); r = a.action('contenu_flux', id=f['id'])[1]['res']; s.assertIn('ICE', [l['champ'] for l in r['lignes']])
+        dec = next(q for q in p.etat()['declarations'] if q['statut'] in ('Reçue', 'Contrôlée')); st, r = p.action('valider_declaration', id=dec['id']); fx = next((q for q in a.etat()['flux'] if q['code'] == 'F04' and q['ref'] == dec['id']), None)
+        if fx is None: s.skipTest('aucune déclaration à valider dans le jeu de données : ' + str(r))
+        c = {l['champ']: l['valeur'] for l in a.action('contenu_flux', id=fx['id'])[1]['res']['lignes']}
+        for k in ('Client', 'Convention', 'Avenant en vigueur', 'Période de facturation', 'Loyer fixe annuel', 'Taux de redevance variable', 'Minimum garanti annuel', 'Chiffre d’affaires validé, base du calcul'): s.assertIn(k, c)
+        s.assertEqual(c['Période de facturation'], dec['mois']); s.assertIn('MAD', c['Chiffre d’affaires validé, base du calcul']); s.assertEqual(s.client('u1').action('contenu_flux', id=fx['id'])[0], 403, 'réservé à ceux qui supervisent les interfaces')
