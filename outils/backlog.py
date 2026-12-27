@@ -13,6 +13,7 @@ for d, l in collections.OrderedDict((x['dn'], [y for y in X if y['dn'] == x['dn'
 L += ['', '## Pratiques de référence non couvertes', ''] + [f"- **{p['pratique']}** ({p['theme']}). {p['pourquoi']}" for p in pilotage.PRATIQUES if p['statut'] == 'À prévoir']
 L += ['', '## Socle technique', '',
       '- **Authentification d’entreprise :** brancher l’annuaire (SSO) et un second facteur ; le mode sécurisé actuel repose sur un mot de passe local.',
+      '- **Verrouillage :** cinq échecs suspendent le compte quinze minutes ; un tiers qui connaît un identifiant peut donc bloquer son titulaire. À compléter par une limite par adresse et une alerte à l’administrateur.',
       '- **Chiffrement du transport :** le serveur parle HTTP. Hors de l’ordinateur local, le placer derrière un frontal HTTPS et définir `CRM_HTTPS=1`.',
       '- **Base de données :** SQLite en mode document (une ligne JSON par enregistrement), lue en entier à chaque requête. Suffisant pour une maquette ; à remplacer par un schéma relationnel pour des volumes réels.',
       '- **Interfaces :** l’ERP, COSMOS et la messagerie sont simulés. Les contrats d’interface F01 à F08 restent à écrire avec les éditeurs retenus.',
