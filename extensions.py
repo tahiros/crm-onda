@@ -80,7 +80,7 @@ def installer(serveur):
     S = serveur
     S.PROTEGES['comptes'] = set(S.PROTEGES['comptes']) | {'evolutions', 'historiqueStatut'}
     S.PROTEGES['activites'] = {'versions', 'reports'}; S.PROTEGES['plans'] = {'versions'}; S.PROTEGES['contacts'] = {'fusionDe'}
-    import actions_v3, actions_v3b, actions_v3c, actions_v3d  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
+    import actions_v3, actions_v3b, actions_v3c, actions_v3d, actions_v3e  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
     actions_v3b.installer(); actions_v3c.installer(); actions_v3d.installer()
     S.OBJ.update(NOUVEAUX)
     for t in NOUVEAUX: S.PROTEGES[t] = '*'
@@ -123,6 +123,7 @@ def _envelopper():
         S.BD.execute('INSERT INTO audit(ts,user,type,rid,op,detail,sceau) VALUES(?,?,?,?,?,?,?)', (ts, u, t, i, op, d, calculs.empreinte((p and p[0]) or '', (ts, u, t, i, op, d))))
 
     S.Ctx.ecrit, S.vue, S.init, S.Ctx.journal = ecrit, vue, init, journal
+    import actions_v3e; actions_v3e.installer()      # en dernier : ses filtres de vue et de droits s'appliquent par-dessus tous les autres
 
 
 def vue_externe(x, t, r):

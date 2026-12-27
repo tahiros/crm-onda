@@ -937,7 +937,7 @@ class H(http.server.BaseHTTPRequestHandler):
                         if not DEBIT_CONNEXION.passe(ip): raise Erreur('Trop de tentatives. Réessayez plus tard.', 429)
                         ident = str(d.get('email') or '').strip().lower()
                         u = next((v for v in Ctx(None).liste('users') if ident and (v.get('email') or '').lower() == ident), None)
-                        try: securite.verifier(BD, u['id'] if u and u['actif'] else None, str(d.get('motdepasse') or ''))
+                        try: securite.verifier(BD, u['id'] if u and u['actif'] else None, str(d.get('motdepasse') or '')); actions_v3e.second_facteur(u, d)
                         except securite.Refus as r:
                             Ctx(None).journal('users', u['id'] if u else ident[:80], 'Échec de connexion', {'ip': ip, 'appareil': securite.appareil(agent)}); raise Erreur(str(r), r.code)
                     else:
@@ -989,7 +989,7 @@ class H(http.server.BaseHTTPRequestHandler):
 
 import extensions
 extensions.installer(sys.modules[__name__])
-import actions_v3
+import actions_v3, actions_v3e
 
 class Serveur(socketserver.ThreadingMixIn, http.server.HTTPServer): daemon_threads = True; allow_reuse_address = os.name != 'nt'
 def _err(s, *a):
