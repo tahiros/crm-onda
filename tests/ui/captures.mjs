@@ -8,7 +8,7 @@ const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bi
 let ko = 0;
 for (const [nom, vp] of [['bureau', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]]) {
   const c = await b.newContext({ viewport: vp, deviceScaleFactor: nom === 'mobile' ? 2 : 1 }), p = await c.newPage(), err = [];
-  p.on('pageerror', e => err.push('exception : ' + e.message)); p.on('console', m => m.type() === 'error' && err.push('console : ' + m.text()));
+  p.on('pageerror', e => err.push('exception : ' + e.message)); p.on('console', m => m.type() === 'error' && !m.text().includes('401') && err.push('console : ' + m.text()));  // le 401 initial, avant le choix du profil, est attendu
   await p.goto(url); await p.waitForSelector('.profils'); if (nom === 'bureau') await p.screenshot({ path: `${out}/${nom}-00-profils.png` });
   await p.click('[data-id=u6]'); await p.waitForSelector('.nav');
   for (const [i, r] of liste.entries()) {
