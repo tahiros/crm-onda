@@ -10,7 +10,7 @@ La maquette sert à montrer les parcours ; elle ne doit pas être jointe à un d
 python3 serveur.py                    # mode démonstration : http://localhost:8080, choix d'un profil
 python3 serveur.py --securise         # identifiant + mot de passe ; mots de passe provisoires dans data/
 python3 serveur.py --reset            # repart du jeu de données d'origine (mode démonstration)
-python3 -m unittest discover -s tests # 235 tests : sécurité, contrôle d'accès de chaque action, pilotage, parcours métier
+python3 -m unittest discover -s tests # 236 tests : sécurité, contrôle d'accès de chaque action, pilotage, parcours métier
 python3 tests/parcours_v1.py          # parcours métier d'origine, par l'API (CRM_URL=http://localhost:8090)
 node tests/ui/captures.mjs  http://localhost:8090 /tmp/captures        # parcourt tous les écrans, bureau et téléphone
 node tests/ui/blocs.mjs http://localhost:8090 "ecran=texte attendu,…"  # blocs chargés après coup : pas d'erreur, contenu présent
