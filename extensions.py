@@ -80,12 +80,13 @@ def installer(serveur):
     S = serveur
     S.PROTEGES['comptes'] = set(S.PROTEGES['comptes']) | {'evolutions', 'historiqueStatut'}
     S.PROTEGES['activites'] = {'versions', 'reports'}; S.PROTEGES['plans'] = {'versions'}; S.PROTEGES['contacts'] = {'fusionDe'}
-    import actions_v3, actions_v3b  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
-    actions_v3b.installer()
+    import actions_v3, actions_v3b, actions_v3c  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
+    actions_v3b.installer(); actions_v3c.installer()
     S.OBJ.update(NOUVEAUX)
     for t in NOUVEAUX: S.PROTEGES[t] = '*'
     S.PROTEGES['opps'] = {'revisions'}; S.PROTEGES['leads'] = {'parcours', 'affectations', 'escalade'}; S.PROTEGES['offres'] = set(S.PROTEGES['offres']) | {'erp', 'cycle'}
     S.PROTEGES['consultations'] = set(S.PROTEGES['consultations']) | {'interesses', 'questions', 'suites'}; S.PROTEGES['objectifs'] = set(S.PROTEGES['objectifs']) | {'evaluations'}
+    S.PROTEGES['conventions'] = set(S.PROTEGES['conventions']) | {'signature', 'modalites', 'edlHistorique', 'exploitation', 'modele'}
     _envelopper()
 
 
@@ -102,6 +103,8 @@ def _envelopper():
         return r
 
     def vue(x, t, r):
+        if x.ext and t == 'ecarts':   # le concessionnaire suit l'instruction de son dossier, sans le montant de l'écart ni les vérifications internes
+            return {'id': r['id'], 'declaration': r['declaration'], 'compte': r['compte'], 'pdv': r['pdv'], 'mois': r['mois'], 'statut': r['statut'], 'correction': r.get('correction'), 'fil': [f for f in r.get('fil', []) if f.get('nature') and f['nature'] != 'Vérification']} if r['compte'] == x.user['compte'] else None
         if t in NOUVEAUX:
             if x.ext: return vue_externe(x, t, r)
             if t == 'config': return r
@@ -124,6 +127,7 @@ def _envelopper():
 def vue_externe(x, t, r):
     """Ce qu'un utilisateur du portail voit des nouveaux types : presque rien."""
     if t == 'prefs': return r if r.get('user') == x.user['id'] else None
+    if t == 'visites': return {k: r[k] for k in ('id', 'pdv', 'date', 'statut', 'type')} if r['compte'] == x.user['compte'] and r['statut'] == 'Planifiée' else None
     if t == 'config' and r['id'] == 'listes': return {'id': 'listes', 'v': {k: r['v'].get(k, []) for k in ('categoriesDemande', 'themes')}}
     return None
 

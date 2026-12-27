@@ -252,3 +252,80 @@ def totp_valide(secret_b32, code, t=None, tolerance=1):
 def empreinte(precedente, ligne):
     """Empreinte d'une ligne du journal, liée à la précédente : toute altération casse la chaîne."""
     return hashlib.sha256((precedente + '|' + '|'.join(str(x) for x in ligne)).encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- conventions : échéancier et états des lieux
+RANG_ETAT = {'Bon': 0, 'Usage normal': 1, 'Dégradé': 2, 'Manquant': 3}
+
+
+def comparer_edl(entree, sortie):
+    """Compare point par point l'état des lieux de sortie à celui d'entrée. Renvoie les lignes et les remises en état à demander."""
+    E = {p['element']: p for p in entree or []}; S = {p['element']: p for p in sortie or []}; out = []
+    for el in list(E) + [k for k in S if k not in E]:
+        a, b = E.get(el), S.get(el); ra = RANG_ETAT.get((a or {}).get('etat')); rb = RANG_ETAT.get((b or {}).get('etat'))
+        verdict = 'Non constaté à la sortie' if b is None else 'Absent de l’état d’entrée' if a is None else 'Dégradation' if rb > max(ra, 1) else 'Usure normale' if rb > ra else 'Conforme'
+        out.append({'element': el, 'entree': (a or {}).get('etat'), 'sortie': (b or {}).get('etat'), 'verdict': verdict, 'commentaire': (b or {}).get('commentaire', ''), 'remise': verdict == 'Dégradation'})
+    return out
+
+
+def echeances(debut, fin, periodicite, jour_echeance=10, depuis=None, n=6):
+    """Prochaines périodes de calcul d'une convention et leur date d'échéance de déclaration."""
+    pas = {'Mensuelle': 1, 'Trimestrielle': 3, 'Annuelle': 12}[periodicite]; d = date.fromisoformat(debut[:10]).replace(day=1); lim = date.fromisoformat(fin[:10]); ref = date.fromisoformat((depuis or date.today().isoformat())[:10]); out = []
+    def plus(x, k): m = x.month - 1 + k; return x.replace(year=x.year + m // 12, month=m % 12 + 1)
+    while d <= lim and len(out) < n:
+        f = plus(d, pas); ech = f.replace(day=min(int(jour_echeance), 28))
+        if ech >= ref: out.append({'du': d.isoformat(), 'au': (f - timedelta(days=1)).isoformat(), 'echeance': ech.isoformat()})
+        d = f
+    return out
+
+
+def indexer(loyer, taux, debut, le=None):
+    """Loyer indexé : le taux s'applique à chaque date anniversaire de la prise d'effet."""
+    a = date.fromisoformat(debut[:10]); b = date.fromisoformat((le or date.today().isoformat())[:10]); n = max(0, b.year - a.year - ((b.month, b.day) < (a.month, a.day)))
+    return round(loyer * (1 + taux / 100) ** n), n
+
+
+# ---------------------------------------------------------------- ventes : contrôle d'un lot reçu
+def controle_lot_ventes(lignes, pdvs, connus=()):
+    """Contrôle un lot de ventes avant intégration : format, référentiel, unicité, statut du point de vente, cohérence des montants."""
+    P = {p['id']: p for p in pdvs}; vus = set(connus); ok, rejets = [], []
+    for i, l in enumerate(lignes, 1):
+        m = []; pdv = str(l.get('pdv') or '').strip(); mois = str(l.get('mois') or '').strip()
+        if not re.match(r'^\d{4}-(0[1-9]|1[0-2])$', mois): m.append('Format : période attendue sous la forme AAAA-MM')
+        for k in ('ca', 'tickets'):
+            try: l[k] = float(str(l.get(k)).replace(' ', '').replace(',', '.')) if not isinstance(l.get(k), (int, float)) else l[k]
+            except (TypeError, ValueError): m.append(f'Format : « {k} » n’est pas un nombre')
+        p = P.get(pdv)
+        if not p: m.append('Référentiel : point de vente inconnu')
+        elif not m:
+            if p.get('ouvert') and mois < p['ouvert'][:7]: m.append('Statut : vente antérieure à l’ouverture du point de vente')
+            if p.get('ferme') and mois > p['ferme'][:7]: m.append('Statut : vente postérieure à la fermeture du point de vente')
+        if not m:
+            if (pdv, mois) in vus: m.append('Unicité : période déjà reçue pour ce point de vente')
+            if l['ca'] < 0 or l['tickets'] < 0: m.append('Cohérence : montant ou nombre de tickets négatif')
+            elif l['ca'] > 0 and l['tickets'] == 0: m.append('Cohérence : chiffre d’affaires sans ticket')
+            elif l['tickets'] and not 5 <= l['ca'] / l['tickets'] <= 20000: m.append('Cohérence : panier moyen invraisemblable')
+            if l['tickets'] != int(l['tickets']): m.append('Format : nombre de tickets non entier')
+        if m: rejets.append({'ligne': i, 'pdv': pdv, 'mois': mois, 'motifs': m})
+        else: vus.add((pdv, mois)); ok.append(l)
+    return ok, rejets
+
+
+def retours_anormaux(ventes, seuil=5.0, mois=None):
+    """Mois où la part des annulations et retours dépasse le seuil (en % des tickets)."""
+    out = []
+    for v in ventes:
+        if mois and v['mois'] not in mois: continue
+        n = (v.get('annulations') or 0) + (v.get('retours') or 0)
+        if v.get('tickets') and 100 * n / v['tickets'] > seuil: out.append({'pdv': v['pdv'], 'mois': v['mois'], 'taux': round(100 * n / v['tickets'], 1), 'annulations': v.get('annulations') or 0, 'retours': v.get('retours') or 0})
+    return out
+
+
+# ---------------------------------------------------------------- diffusion programmée
+def prochaine_diffusion(frequence, jour, depuis=None):
+    """Date de la prochaine diffusion : chaque semaine un jour donné (0 = lundi) ou chaque mois un quantième."""
+    d = date.fromisoformat((depuis or date.today().isoformat())[:10]) + timedelta(days=1)
+    for _ in range(40):
+        if (frequence == 'Hebdomadaire' and d.weekday() == int(jour)) or (frequence == 'Mensuelle' and d.day == min(int(jour), 28)): return d.isoformat()
+        d += timedelta(days=1)
+    return d.isoformat()

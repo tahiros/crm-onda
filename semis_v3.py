@@ -79,7 +79,7 @@ def semer(x, pose):
     for k in range(6, 0, -1):
         fin = (T - timedelta(days=30 * (k - 1) + 1)) if k > 1 else T - timedelta(days=1); m = fin.isoformat()[:7]
         for cid, v in A.indices(x, fin.isoformat()).items(): pose(x, 'engagements', {'id': f'EG-{cid}-{m}', 'compte': cid, 'mois': m, **v})
-    semer_b(x, pose)
+    semer_b(x, pose); semer_c(x, pose)
 
 
 def semer_b(x, pose):
@@ -114,3 +114,38 @@ def semer_b(x, pose):
     if ouv: pose(x, 'ajustements', {'id': f'AJ-{ouv[0]["resp"]}-{ouv[0]["cloture"][:4]}-T{(int(ouv[0]["cloture"][5:7]) - 1) // 3 + 1}', 'resp': ouv[0]['resp'], 'trimestre': f'{ouv[0]["cloture"][:4]}-T{(int(ouv[0]["cloture"][5:7]) - 1) // 3 + 1}', 'calcule': round(ouv[0]['montant'] * ouv[0]['proba'] / 100), 'ajuste': round(ouv[0]['montant'] * ouv[0]['proba'] / 100 * .85), 'hypothese': 'Une affaire risque de glisser au trimestre suivant', 'date': H(-3), 'par': ouv[0]['resp'], 'historique': []})
     for o in x.liste('objectifs'): o.setdefault('periode', str(date.today().year)); o.setdefault('type', 'Quantitatif'); o.setdefault('parent', None); pose(x, 'objectifs', o)
     pose(x, 'objectifs', {'id': 'OB20', 'nom': 'Relation de confiance avec les opérateurs stratégiques', 'indicateur': 'Qualitatif', 'type': 'Qualitatif', 'perimetre': {'categorie': 'Stratégique'}, 'cible': 3, 'unite': 'niveau', 'statut': 'Publié', 'resp': 'u2', 'versions': [], 'justification': '', 'periode': str(date.today().year), 'parent': None, 'evaluations': [{'date': H(-60), 'par': 'u2', 'niveau': 2, 'commentaire': 'Revues tenues, mais plans d’action peu suivis.'}]})
+
+
+def semer_c(x, pose):
+    """Lot 3 : annulations et retours, parties et modalités des conventions, états des lieux détaillés, visites, enquêtes, abonnements."""
+    import actions_v3c as C
+    pdvs = sorted(x.liste('pdvs'), key=lambda p: p['id']); rang = {p['id']: i for i, p in enumerate(pdvs)}; ms = sorted({v['mois'] for v in x.liste('ventes')})
+    for v in x.liste('ventes'):
+        k = rang.get(v['pdv'], 0); v['annulations'] = round(v['tickets'] * (4 + k % 5) / 1000); v['retours'] = round(v['tickets'] * (6 + k % 7) / 1000)
+        if k == 6 and v['mois'] == ms[-2]: v['retours'] = round(v['tickets'] * .09)        # un mois de retours anormalement élevés
+        pose(x, 'ventes', v)
+    cs = {c['id']: c for c in x.liste('comptes')}
+    for i, v in enumerate(sorted(x.liste('conventions'), key=lambda v: v['id'])):
+        c = cs.get(v['compte'], {}); v['parties'] = [{'role': 'Contractant', 'compte': v['compte'], 'depuis': v['debut']}, {'role': 'Client facturé', 'compte': c.get('parent') or v['compte'], 'depuis': v['debut']}]
+        v['modalites'] = {'periodicite': v.get('periodicite', 'Mensuelle'), 'echeanceJour': 10, 'base': 'Mois civil', 'indexationType': 'Taux fixe', 'indexationDate': 'Date anniversaire', 'particulieres': '', 'maj': v['debut'], 'par': 'u1'}
+        v['clauses'] = v.get('clauses') or []; v['edlHistorique'] = []
+        if i < 6:
+            for e in v['edl']:
+                if e['type'] == 'Entrée': e['points'] = [{'element': el, 'etat': 'Bon' if (i + j) % 4 else 'Usage normal', 'commentaire': ''} for j, el in enumerate(C.ELEMENTS_EDL)]
+        for g in v['garanties']: g.setdefault('evenements', [{'date': v['debut'] + 'T10:00', 'type': 'Constitution', 'par': 'u1', 'motif': 'Garantie remise à la signature', 'montant': None, 'document': None, 'resp': 'u1'}])
+        pose(x, 'conventions', v)
+    gr = sorted(x.liste('grilles'), key=lambda g: g['id'])
+    for i, p in enumerate([p for p in pdvs if p['statut'] == 'Ouvert'][3:6]):
+        g = gr[0 if p['activite'] == 'Restauration' else -1]; d = H(3 + i * 4, 10 + i); vid = f'VS-00{i+1}'
+        pose(x, 'visites', {'id': vid, 'pdv': p['id'], 'compte': p['compte'], 'grille': g['id'], 'date': d, 'controleur': 'u7' if p['aeroport'] in ('TNG', 'FEZ', 'NDR', 'OUD') else 'u1', 'statut': 'Planifiée', 'type': 'Visite de contrôle', 'controle': None, 'par': 'u1', 'cree': H(-2)})
+        pose(x, 'activites', {'id': 'A-' + vid, 'type': 'Visite', 'objet': f'Contrôle de {p["enseigne"]} ({g["nom"].lower()})', 'compte': p['compte'], 'date': d, 'resp': 'u1', 'statut': 'Prévu', 'priorite': 'Moyenne', 'resultat': '', 'compteRendu': '', 'lien': '#/controles', 'canal': 'Terrain'})
+    Q = {q['id']: q for q in C.cfg(x, 'questionnaires')}
+    for i, r in enumerate(sorted(x.liste('reclamations', lambda r: r.get('resolue')), key=lambda r: r['id'])[:4]):
+        q = C.questionnaire_pour(x, r)
+        if not q: continue
+        vals = [('Oui' if i % 3 else 'Non') if z['echelle'] == 'Oui/Non' else (4 - i % 3 if z['echelle'] == '1-5' else 8 - 2 * (i % 3)) for z in q['questions']]; nt = [100 if v == 'Oui' else 0 if v == 'Non' else v * 20 if z['echelle'] == '1-5' else v * 10 for v, z in zip(vals, q['questions'])]; n = round(sum(nt) / len(nt))
+        r['enquete'] = {'questionnaire': q['id'], 'nom': q['nom'], 'reponses': [{'question': z['texte'], 'echelle': z['echelle'], 'valeur': v} for z, v in zip(q['questions'], vals)], 'note': n, 'motif': 'Délai trop long' if n < 60 else None, 'commentaire': 'Réponse arrivée trop tard pour notre week-end de forte affluence.' if n < 60 else 'Traitement rapide, merci.', 'date': r['resolue'], 'par': r.get('resp') or 'u1', 'canal': 'Saisie interne'}
+        pose(x, 'reclamations', r)
+    import calculs
+    pose(x, 'abonnements', {'id': 'AB-001', 'etat': 'reclamations', 'nom': 'Demandes et réclamations', 'frequence': 'Hebdomadaire', 'jour': 0, 'destinataires': ['u2', 'u3'], 'format': 'Lien', 'actif': True, 'prochain': calculs.prochaine_diffusion('Hebdomadaire', 0), 'cree': H(-30), 'par': 'u2', 'dernier': H(-6, 7), 'envois': [{'date': H(-6, 7), 'periode': 'Situation de la semaine', 'resume': '5 demande(s) en cours, 1 escaladée(s)', 'destinataires': 2}]})
+    pose(x, 'abonnements', {'id': 'AB-002', 'etat': 'pipeline', 'nom': 'Portefeuille d’affaires et prévisions', 'frequence': 'Mensuelle', 'jour': 1, 'destinataires': ['u2'], 'format': 'Excel', 'actif': True, 'prochain': calculs.prochaine_diffusion('Mensuelle', 1), 'cree': H(-45), 'par': 'u2', 'envois': []})
