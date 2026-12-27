@@ -616,7 +616,7 @@ def a_purger(x, k=None):
 
 @action
 def appliquer_conservation(x, d):
-    interne(x); x.exige('administration', 'v'); l = a_purger(x)
+    interne(x); x.exige('administration', 'l' if d.get('simuler', True) else 'v'); l = a_purger(x)      # voir ce qui serait purgé demande la lecture ; purger demande la validation
     if d.get('simuler', True): return [{k: v for k, v in q.items() if k != 'ids'} for q in l]
     n = 0
     for q in l:

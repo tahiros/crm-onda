@@ -153,7 +153,7 @@ class Securite(Serveur):
         b = sqlite3.connect(os.path.join(s.dossier, 'crm.db')); b.execute("UPDATE audit SET detail='{}' WHERE id=(SELECT MAX(id)-1 FROM audit)"); b.commit(); b.close()
         r = a.action('integrite_journal')[1]['res']; s.assertFalse(r['intact']); s.assertTrue(r['rupture']['id'])
     def test_conservation_a_blanc_par_defaut(s):
-        a = s.client('u6'); r = a.action('appliquer_conservation')[1]['res']; s.assertTrue(all('ids' not in q for q in r)); s.assertEqual(s.client('u2').action('appliquer_conservation')[0], 403)
+        a = s.client('u6'); r = a.action('appliquer_conservation')[1]['res']; s.assertTrue(all('ids' not in q for q in r)); s.assertEqual(s.client('u2').action('appliquer_conservation')[0], 200, 'le directeur lit l’administration : il voit ce qui serait purgé'); s.assertEqual(s.client('u2').action('appliquer_conservation', simuler=False)[0], 403, 'mais il ne purge pas'); s.assertEqual(s.client('u1').action('appliquer_conservation')[0], 403)
     def test_preferences_et_vues(s):
         c = s.client('u1'); s.assertEqual(c.action('preferences', canaux={'alerte': ['email']})[0], 400); s.assertEqual(c.action('preferences', canaux={'info': []}, discret=True, frequence='quotidienne')[0], 200)
         s.assertEqual(c.action('consulter', type='comptes', id='C001')[0], 200); p = next(x for x in c.etat()['prefs'] if x['user'] == 'u1'); s.assertEqual(p['recents'][0]['nom'], next(x for x in c.etat()['comptes'] if x['id'] == 'C001')['nom']); s.assertEqual(p['frequence'], 'quotidienne')
