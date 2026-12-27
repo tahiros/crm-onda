@@ -79,3 +79,37 @@ def semer(x, pose):
     for k in range(6, 0, -1):
         fin = (T - timedelta(days=30 * (k - 1) + 1)) if k > 1 else T - timedelta(days=1); m = fin.isoformat()[:7]
         for cid, v in A.indices(x, fin.isoformat()).items(): pose(x, 'engagements', {'id': f'EG-{cid}-{m}', 'compte': cid, 'mois': m, **v})
+    semer_b(x, pose)
+
+
+def semer_b(x, pose):
+    """Lot 2 : références ERP du catalogue, hiérarchie des équipes, parcours des leads, consultations, prévisions."""
+    for i, p in enumerate(sorted(x.liste('catalogue'), key=lambda p: p['id'])): p['codeERP'] = None if i == 4 else f'PREST-{100 + i * 10}'; pose(x, 'catalogue', p)
+    for u in x.liste('users'):
+        if not u.get('compte'): u['superieur'] = None if u['id'] == 'u2' else 'u2' if u['id'] in ('u1', 'u7', 'u3', 'u4') else None; pose(x, 'users', u)
+    ordre = ['Nouveau', 'En qualification', 'Qualifié', 'Converti']
+    for k, l in enumerate(sorted(x.liste('leads'), key=lambda l: l['id'])):
+        d0 = datetime.fromisoformat(l['recu'] + 'T09:00'); cible = l['statut']; etapes = ordre[:ordre.index(cible) + 1] if cible in ordre else ['Nouveau', 'En qualification', cible]
+        l['parcours'] = [{'date': (d0 + timedelta(days=i * (2 + k % 3), hours=i * 3)).isoformat(timespec='minutes'), 'statut': s, 'par': l.get('resp') or 'u1'} for i, s in enumerate(etapes)]
+        l['interlocuteurs'] = [{'nom': l['nom'], 'fonction': 'Gérant', 'email': l.get('email', ''), 'tel': l.get('tel', '')}]; l['implantations'] = [{'aeroport': l.get('aeroport') or '', 'zone': 'Départs sous douane', 'surface': '20 à 60 m²'}] if l.get('aeroport') else []; l['affectations'] = []; pose(x, 'leads', l)
+    cons = sorted(x.liste('consultations'), key=lambda k: k['id']); cs = [c for c in sorted(x.liste('comptes'), key=lambda c: c['id']) if c['statut'] in ('Actif', 'Prospect')]
+    for n, k in enumerate(cons):
+        k['interesses'] = [{'compte': c['id'], 'interet': ['Fort', 'Moyen', 'Faible'][i % 3], 'statut': ['Dossier retiré', 'Visite du site', 'Invité', 'Désisté'][i % 4], 'depuis': D(-50 + i), 'maj': H(-40 + i), 'par': 'u1'} for i, c in enumerate([c for c in cs if c['secteur'] == k['activite']][:4])]
+        k['questions'] = [{'date': H(-35), 'compte': k['interesses'][0]['compte'] if k['interesses'] else None, 'question': 'La puissance électrique disponible permet-elle une cuisson sur place ?', 'reponse': 'Oui, 36 kVA sont disponibles ; l’extraction est à la charge du concessionnaire.', 'repondue': H(-33), 'diffusee': True, 'par': 'u1', 'reponduPar': 'u1'}]
+        k['jalons'] = [{'nom': 'Lancement', 'date': k['lancement']}, {'nom': 'Fin des questions', 'date': (datetime.fromisoformat(k['limite']) - timedelta(days=10)).date().isoformat()}, {'nom': 'Réception des candidatures', 'date': k['limite'][:10]}, {'nom': 'Ouverture des plis', 'date': k['ouverture'][:10]}, {'nom': 'Analyse', 'date': (datetime.fromisoformat(k['ouverture']) + timedelta(days=15)).date().isoformat()}, {'nom': 'Décision', 'date': (datetime.fromisoformat(k['ouverture']) + timedelta(days=30)).date().isoformat()}]
+        k['mode'] = 'Consultation'; pose(x, 'consultations', k)
+    opps = sorted(x.liste('opps'), key=lambda o: o['id']); cts = x.liste('contacts')
+    for o in opps:
+        p = [q for q in cts if q['compte'] == o['compte']][:2]; o['contacts'] = [{'contact': q['id'], 'role': q.get('role') or 'Décision'} for q in p]; o['equipeRoles'] = [{'user': u, 'role': 'Responsable commercial' if u == o['resp'] else 'Contributeur'} for u in o.get('equipe', [o['resp']])]
+        o['devise'] = 'MAD'; o['hypotheses'] = ''; o['revisions'] = []; o['consultation'] = next((k['id'] for k in cons if not k.get('decision') and k['aeroport'] == o['aeroport'] and k['activite'] == o['activite'] and o['etape'] not in ('Gagnée', 'Perdue')), None)
+    ouv = [o for o in opps if o['etape'] not in ('Gagnée', 'Perdue')]
+    if len(ouv) >= 3:
+        ouv[0]['revisions'] = [{'date': H(-12), 'champ': 'Date de clôture', 'avant': D(-5), 'apres': ouv[0]['cloture'], 'par': ouv[0]['resp'], 'motif': 'Décision du client repoussée après son conseil', 'etape': ouv[0]['etape']}]
+        ouv[1]['revisions'] = [{'date': H(-8), 'champ': 'Montant', 'avant': round(ouv[1]['montant'] * .8), 'apres': ouv[1]['montant'], 'par': ouv[1]['resp'], 'motif': 'Surface étendue à la demande du client', 'etape': ouv[1]['etape']}]
+        ouv[2]['recurrent'] = {'montant': round(ouv[2]['montant'] / 60), 'periodicite': 'Mensuelle', 'duree': 5}; ouv[2]['hypotheses'] = 'Loyer de marché de la zone, taux d’occupation de 100 % dès l’ouverture.'
+    for o in opps: pose(x, 'opps', o)
+    det = [{'id': o['id'], 'nom': o['nom'], 'montant': round(o['montant'] * (.8 if i == 1 else 1)), 'proba': max(10, o['proba'] - (25 if i == 0 else 0)), 'cloture': D(-5) if i == 0 else o['cloture'], 'etape': o['etape'], 'resp': o['resp']} for i, o in enumerate(ouv) if i != 3]
+    pose(x, 'previsions', {'id': 'PV2', 'date': D(-15), 'total': sum(q['montant'] for q in det), 'pondere': round(sum(q['montant'] * q['proba'] / 100 for q in det)), 'commentaire': 'Revue de mi-mois', 'par': 'u2', 'gele': True, 'detail': det})
+    if ouv: pose(x, 'ajustements', {'id': f'AJ-{ouv[0]["resp"]}-{ouv[0]["cloture"][:4]}-T{(int(ouv[0]["cloture"][5:7]) - 1) // 3 + 1}', 'resp': ouv[0]['resp'], 'trimestre': f'{ouv[0]["cloture"][:4]}-T{(int(ouv[0]["cloture"][5:7]) - 1) // 3 + 1}', 'calcule': round(ouv[0]['montant'] * ouv[0]['proba'] / 100), 'ajuste': round(ouv[0]['montant'] * ouv[0]['proba'] / 100 * .85), 'hypothese': 'Une affaire risque de glisser au trimestre suivant', 'date': H(-3), 'par': ouv[0]['resp'], 'historique': []})
+    for o in x.liste('objectifs'): o.setdefault('periode', str(date.today().year)); o.setdefault('type', 'Quantitatif'); o.setdefault('parent', None); pose(x, 'objectifs', o)
+    pose(x, 'objectifs', {'id': 'OB20', 'nom': 'Relation de confiance avec les opérateurs stratégiques', 'indicateur': 'Qualitatif', 'type': 'Qualitatif', 'perimetre': {'categorie': 'Stratégique'}, 'cible': 3, 'unite': 'niveau', 'statut': 'Publié', 'resp': 'u2', 'versions': [], 'justification': '', 'periode': str(date.today().year), 'parent': None, 'evaluations': [{'date': H(-60), 'par': 'u2', 'niveau': 2, 'commentaire': 'Revues tenues, mais plans d’action peu suivis.'}]})

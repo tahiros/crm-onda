@@ -11,6 +11,7 @@ S = None            # module serveur, renseigné par installer()
 AVANT = {}          # type -> [fonction(x, ancien, nouveau)] : contrôle ou complète avant l'écriture
 APRES = {}          # type -> [fonction(x, ancien, nouveau)] : déclenche après l'écriture
 LECTURES = []       # fonctions (x, chemin, requête) -> réponse ou None, pour les GET ajoutés
+PUBLICS = {}        # nom -> fonction(x, corps) : dépôts publics sans session (formulaire web), limités en débit
 
 
 def avant(*types):
@@ -75,11 +76,14 @@ NOUVEAUX = {'config': 'administration', 'changements': 'administration', 'automa
 def installer(serveur):
     global S
     S = serveur
-    S.OBJ.update(NOUVEAUX)
-    for t in NOUVEAUX: S.PROTEGES[t] = '*'
     S.PROTEGES['comptes'] = set(S.PROTEGES['comptes']) | {'evolutions', 'historiqueStatut'}
     S.PROTEGES['activites'] = {'versions', 'reports'}; S.PROTEGES['plans'] = {'versions'}; S.PROTEGES['contacts'] = {'fusionDe'}
-    import actions_v3  # noqa: F401  (enregistre les actions métier)
+    import actions_v3, actions_v3b  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
+    actions_v3b.installer()
+    S.OBJ.update(NOUVEAUX)
+    for t in NOUVEAUX: S.PROTEGES[t] = '*'
+    S.PROTEGES['opps'] = {'revisions'}; S.PROTEGES['leads'] = {'parcours', 'affectations', 'escalade'}; S.PROTEGES['offres'] = set(S.PROTEGES['offres']) | {'erp', 'cycle'}
+    S.PROTEGES['consultations'] = set(S.PROTEGES['consultations']) | {'interesses', 'questions', 'suites'}; S.PROTEGES['objectifs'] = set(S.PROTEGES['objectifs']) | {'evaluations'}
     _envelopper()
 
 

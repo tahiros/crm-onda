@@ -377,7 +377,7 @@ def plan_affectation(x, objet, regles=None):
 
 @action
 def appliquer_affectation(x, d):
-    interne(x); x.exige('comptes' if d['objet'] == 'comptes' else 'ventes', 'v' if d['objet'] == 'comptes' else 'm'); pl = plan_affectation(x, d['objet'])
+    interne(x); x.exige('comptes' if d['objet'] == 'comptes' else 'leads', 'v' if d['objet'] == 'comptes' else 'm'); pl = plan_affectation(x, d['objet'])
     if d.get('simuler'): return {'plan': pl}
     ids = set(d.get('ids') or [p['id'] for p in pl])
     for p in pl:
@@ -579,7 +579,7 @@ def transformer_courriel(x, d):
     if d['en'] == 'reclamation':
         x.exige('reclamations', 'c'); r = S.creer_recla(x, {'objet': m['objet'], 'description': m['texte'], 'compte': m['compte'], 'categorie': d.get('categorie') or 'Demande d’information', 'priorite': d.get('priorite') or 'Moyenne'}, 'E-mail'); lien = '#/reclamations/' + r['id']
     elif d['en'] == 'lead':
-        x.exige('ventes', 'c'); l = {'id': x.nid('L'), 'nom': m['deNom'], 'societe': d.get('societe') or m['deNom'], 'activite': d.get('activite') or 'Restauration', 'source': 'Appel entrant', 'aeroport': d.get('aeroport') or '', 'recu': jour(), 'statut': 'Nouveau', 'potentiel': 'Moyen', 'interactions': 1, 'besoin': m['texte'][:400], 'echeance': '', 'email': m['de'], 'tel': '', 'motif': '', 'campagne': None, 'compte': None, 'opp': None}
+        x.exige('opps', 'c'); l = {'id': x.nid('L'), 'nom': m['deNom'], 'societe': d.get('societe') or m['deNom'], 'activite': d.get('activite') or 'Restauration', 'source': 'Appel entrant', 'aeroport': d.get('aeroport') or '', 'recu': jour(), 'statut': 'Nouveau', 'potentiel': 'Moyen', 'interactions': 1, 'besoin': m['texte'][:400], 'echeance': '', 'email': m['de'], 'tel': '', 'motif': '', 'campagne': None, 'compte': None, 'opp': None}
         l['resp'] = resp_lead(x, l); x.ecrit('leads', l); lien = '#/leads/' + l['id']
     elif d['en'] == 'activite':
         x.exige('activites', 'c')
@@ -713,5 +713,6 @@ def supprimer_vue(x, d):
 
 def cycle(x):
     """Traitements périodiques de la version 3, lancés avec les règles automatiques."""
-    n = X.sur_echeance(x); controler_donnees(x); mesurer_engagement(x); n += evaluer_risques(x)['nouveaux']
+    import actions_v3b
+    n = X.sur_echeance(x); controler_donnees(x); mesurer_engagement(x); n += evaluer_risques(x)['nouveaux']; n += actions_v3b.cycle(x)
     return n

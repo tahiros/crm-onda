@@ -945,6 +945,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 if p[:3] == ['api', 'public', 'reclamation']:
                     if not DEBIT_PUBLIC.passe(ip): raise Erreur('Trop de demandes depuis cet appareil. Réessayez plus tard.', 429)
                     BD.execute('BEGIN'); r = creer_recla(Ctx(None), {k: d.get(k) for k in ('pdv', 'objet', 'description', 'nom', 'email', 'ticket')} | {'categorie': 'Qualité de service', 'priorite': 'Moyenne'}, 'QR passager', True); BD.execute('COMMIT'); return s.rep(200, {'ref': r['ref']})
+                if p[:2] == ['api', 'public'] and len(p) == 3 and p[2] in extensions.PUBLICS:
+                    if not DEBIT_PUBLIC.passe(ip): raise Erreur('Trop de demandes depuis cet appareil. Réessayez plus tard.', 429)
+                    BD.execute('BEGIN'); r = extensions.PUBLICS[p[2]](Ctx(None), d); BD.execute('COMMIT'); return s.rep(200, r)
                 u = s.user()
                 if not u: return s.rep(401, {'erreur': 'Choisissez un profil.'})
                 x = Ctx(u); x.sid = s._sid
