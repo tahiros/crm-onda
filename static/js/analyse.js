@@ -3,6 +3,7 @@ import { blocPlans } from './relation.js';
 import { carteMaroc } from './developpement.js';
 const redraw = () => dispatchEvent(new Event('hashchange'));
 let F = { aeroport: '', activite: '', compte: '' }, sim = { trafic: 5, panier: 2, surface: 0, activite: '', aeroport: '', ferme: [] }, scen = [], crit = 'n', cible = { par: 'activite' };
+export const filtresPerf = () => F;
 const filtre = () => L('pdvs', p => Object.entries(F).every(([k, v]) => !v || p[k] === v));
 const barreF = () => `<div class="filtres">${[['aeroport', 'Aéroport', oA()], ['activite', 'Activité', ACTIVITES.map(a => [a, a])], ['compte', 'Concessionnaire', oC(c => L('pdvs').some(p => p.compte === c.id))]].map(([k, l, o]) => `<select data-pf="${k}" aria-label="${l}"><option value="">${l} : tous</option>${o.map(([a, b]) => `<option value="${e(a)}" ${F[k] === a ? 'selected' : ''}>${e(b)}</option>`).join('')}</select>`).join('')}</div>`;
 const br = m => m.querySelectorAll('[data-pf]').forEach(s => s.onchange = () => { F[s.dataset.pf] = s.value; redraw() });

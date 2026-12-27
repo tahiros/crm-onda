@@ -174,7 +174,10 @@ def campagne_avant(x, a, r):
 def _lancer_campagne(x, d):
     k = x.get('campagnes', d['id']); ap = [e for e in k.get('etapes') or [] if e['type'] == 'Approbation']
     if ap and any(e['statut'] != 'Approuvé' for e in ap): raise E('Le message doit être approuvé avant la diffusion.')
-    r = _lancer_campagne.origine(x, d); k = x.get('campagnes', d['id'])
+    r = _lancer_campagne.origine(x, d); k = x.get('campagnes', d['id']); cts = {p['id']: p for p in x.liste('contacts')}
+    for m in x.liste('messages', lambda m: m.get('campagne') == k['id'] and '{' in m['objet'] + m['texte']):
+        p = cts.get(m.get('contact'))
+        if p: v = personnaliser(x, p, x.get('comptes', p['compte'], False)); m['objet'] = remplir(m['objet'], v); m['texte'] = remplir(m['texte'], v); x.ecrit('messages', m)
     for e in k.get('etapes') or []:
         if e['type'] == 'Jalon' and e['statut'] != 'Fait': e.update(statut='Fait', le=iso(), par=x.user['id'])
     k.setdefault('retours', []); x.ecrit('campagnes', k); return r
@@ -192,12 +195,20 @@ def suspendre_campagne(x, d):
     k['motifSuspension'] = texte(d.get('motif'), 300, 'Indiquez le motif.'); x.ecrit('campagnes', k)
 
 
+def personnaliser(x, p, c):
+    """Champs disponibles dans un message, pour un destinataire."""
+    u = x.get('users', (c or {}).get('resp'), False) or {}
+    return {'contact': p['nom'], 'societe': (c or {}).get('nom', ''), 'fonction': p.get('fonction', ''), 'enseigne': ((c or {}).get('enseignes') or [(c or {}).get('nom', '')])[0], 'responsable': u.get('nom', '')}
+
+
+def remplir(t, v): return re.sub(r'\{(\w+)\}', lambda m: str(v[m[1]]) if m[1] in v else m[0], t or '')
+
+
 @action
 def apercu_message(x, d):
     """Message tel que le recevra un destinataire, avec ses champs remplis."""
-    interne(x); x.exige('campagnes', 'l'); k = x.get('campagnes', d['id']); p = x.get('contacts', d['contact']); c = x.get('comptes', p['compte']); u = x.get('users', c.get('resp'), False) or {}
-    v = {'contact': p['nom'], 'societe': c['nom'], 'fonction': p.get('fonction', ''), 'enseigne': (c.get('enseignes') or [c['nom']])[0], 'responsable': u.get('nom', '')}; f = lambda t: re.sub(r'\{(\w+)\}', lambda m: str(v.get(m[1], m[0])), t or '')
-    return {'objet': f(k.get('objetMessage')), 'texte': f(k.get('message')), 'champs': list(v), 'inconnus': sorted(set(re.findall(r'\{(\w+)\}', (k.get('objetMessage') or '') + (k.get('message') or ''))) - set(v))}
+    interne(x); x.exige('campagnes', 'l'); k = x.get('campagnes', d['id']); p = x.get('contacts', d['contact']); v = personnaliser(x, p, x.get('comptes', p['compte']))
+    return {'objet': remplir(k.get('objetMessage'), v), 'texte': remplir(k.get('message'), v), 'champs': list(v), 'inconnus': sorted(set(re.findall(r'\{(\w+)\}', (k.get('objetMessage') or '') + (k.get('message') or ''))) - set(v))}
 
 
 @action
@@ -207,11 +218,11 @@ def retour_campagne(x, d):
     if t not in ('Ouvert', 'Clic', 'Réponse', 'Désabonnement', 'Rebond'): raise E('Type de retour inconnu.')
     if d['contact'] not in (k.get('envois') or []): raise E('Ce contact n’a pas reçu la campagne.')
     if any(r['contact'] == d['contact'] and r['type'] == t for r in k.get('retours', [])): raise E('Ce retour est déjà enregistré.')
-    p = x.get('contacts', d['contact']); r = {'contact': p['id'], 'type': t, 'date': iso(), 'note': texte(d.get('note'), 400), 'par': x.user['id'], 'suite': None}
+    p = x.get('contacts', d['contact'], False) or {'id': d['contact'], 'nom': (x.get('leads', d['contact'][5:], False) or {}).get('nom', 'Prospect'), 'compte': None, 'prospect': True}; r = {'contact': p['id'], 'type': t, 'date': iso(), 'note': texte(d.get('note'), 400), 'par': x.user['id'], 'suite': None}
     cle = {'Ouvert': 'ouverts', 'Clic': 'clics', 'Réponse': 'reponses', 'Désabonnement': 'desabonnes', 'Rebond': 'rebonds'}[t]; k['stats'][cle] = k['stats'].get(cle, 0) + 1
     if t == 'Réponse':
-        c = x.get('comptes', p['compte']); i = 'T-' + k['id'] + p['id']; x.tache(f'Donner suite à la réponse de {p["nom"]} (campagne « {k["nom"]} »)', p['compte'], c.get('resp') or k['resp'], 2, '#/campagnes/' + k['id'], k['id'] + p['id']); r['suite'] = 'T-' + re.sub(r'\W+', '_', k['id'] + p['id'])
-    if t == 'Désabonnement': can = {'E-mail': 'email', 'SMS': 'sms', 'Portail': 'portail'}[k['canal']]; p['consent'][can] = False; p.setdefault('consentHistorique', []).append({'date': iso(), 'canal': can, 'valeur': False, 'origine': 'Campagne ' + k['nom']}); x.ecrit('contacts', p)
+        c = x.get('comptes', p['compte'], False) or {}; x.tache(f'Donner suite à la réponse de {p["nom"]} (campagne « {k["nom"]} »)', p['compte'], c.get('resp') or k['resp'], 2, '#/campagnes/' + k['id'], k['id'] + p['id']); r['suite'] = 'Tâche créée pour ' + ((x.get('users', c.get('resp') or k['resp'], False) or {}).get('nom') or 'le responsable')
+    if t == 'Désabonnement' and not p.get('prospect'): can = {'E-mail': 'email', 'SMS': 'sms', 'Portail': 'portail'}[k['canal']]; p['consent'][can] = False; p.setdefault('consentHistorique', []).append({'date': iso(), 'canal': can, 'valeur': False, 'origine': 'Campagne ' + k['nom']}); x.ecrit('contacts', p)
     if t == 'Rebond': k['stats']['delivres'] = max(0, k['stats'].get('delivres', 0) - 1)
     k.setdefault('retours', []).append(r); x.ecrit('campagnes', k); return {'stats': k['stats']}
 
@@ -231,8 +242,8 @@ def encours(x, le=None):
         ex = 'Montant sous le seuil' if reste < k.get('montantMin', 0) else 'Facture contestée' if f['id'] in cont or f['compte'] in cptes_cont else None
         if not ex and der:
             rp = max((r['reponse'] for r in mes if r.get('reponse') and r['reponse'].get('type') != 'Sans réponse'), key=lambda q: q['le'], default={})
-            if rp.get('type') == 'Engagement' and rp.get('date', '') >= T: ex = f'Engagement de paiement au {der["reponse"]["date"][8:]}/{der["reponse"]["date"][5:7]}'
-            elif rp.get('type') == 'Paiement annoncé' and (date.fromisoformat(T) - date.fromisoformat(der['reponse']['le'][:10])).days < 10: ex = 'Paiement annoncé, en attente de l’ERP'
+            if rp.get('type') == 'Engagement' and rp.get('date', '') >= T: ex = f'Engagement de paiement au {rp["date"][8:]}/{rp["date"][5:7]}'
+            elif rp.get('type') == 'Paiement annoncé' and (date.fromisoformat(T) - date.fromisoformat(rp['le'][:10])).days < 10: ex = 'Paiement annoncé, en attente de l’ERP'
             elif rp.get('type') == 'Contestation': ex = 'Facture contestée'
             elif der['scenario'] == sc['id']: ex = 'Déjà relancée à ce stade'
             elif (date.fromisoformat(T) - date.fromisoformat(der['date'][:10])).days < k.get('joursEntre', 7): ex = 'Relance trop récente'
@@ -574,7 +585,8 @@ def preparer_revue(x, d):
     for p in pd:
         q = comparables(x, {'pdv': p['id']}); rangs.append({'pdv': p['id'], 'rang': q['rang'], 'sur': q['sur'], 'caM2': next(z['caM2'] for z in q['lignes'] if z['soi'])})
     ct = x.liste('controles', lambda k: k['compte'] == c['id']); ouverts = sum(1 for k in ct for e in k.get('ecarts', []) if e['statut'] != 'Levé')
-    kpi = {'ca': n, 'evolution': round((n / n1 - 1) * 100, 1) if n1 else None, 'familles': sorted(([f, round(100 * v / n, 1)] for f, v in fam.items()), key=lambda q: -q[1])[:4] if n else [], 'pic': [i + 1 for i in range(12) if s[i] >= 112], 'creux': [i + 1 for i in range(12) if s[i] <= 90], 'rangs': rangs, 'noteControles': round(sum(k['note'] for k in ct) / len(ct)) if ct else None, 'ecartsOuverts': ouverts, 'engagement': c.get('engagement'), 'recommandations': [q['titre'] for q in suggestions(x, c['id'])][:4]}
+    tk = sum(v['tickets'] for v in V if v['mois'] in a); surf = sum(p['surface'] for p in pd); sc = d.get('score')
+    kpi = {'ca': n, 'evolution': round((n / n1 - 1) * 100, 1) if n1 else None, 'evo': round((n / n1 - 1) * 100, 1) if n1 else None, 'm2': round(n / surf) if surf else None, 'panier': round(n / tk) if tk else None, 'score': sc if isinstance(sc, (int, float)) and 0 <= sc <= 100 else None, 'familles': sorted(([f, round(100 * v / n, 1)] for f, v in fam.items()), key=lambda q: -q[1])[:4] if n else [], 'pic': [i + 1 for i in range(12) if s[i] >= 112], 'creux': [i + 1 for i in range(12) if s[i] <= 90], 'rangs': rangs, 'noteControles': round(sum(k['note'] for k in ct) / len(ct)) if ct else None, 'ecartsOuverts': ouverts, 'engagement': c.get('engagement'), 'recommandations': [q['titre'] for q in suggestions(x, c['id'])][:4]}
     prec = sorted(x.liste('revues', lambda r: r['compte'] == c['id']), key=lambda r: r['date']); ant = [a_ for r in prec[-1:] for a_ in r.get('actions', []) if a_['statut'] != 'Fait']
     r = {'id': x.nid('RV'), 'compte': c['id'], 'date': ok_date(d.get('date') or dans(7)), 'participants': '', 'decisions': '', 'vigilance': '', 'engagements': '', 'kpi': kpi, 'partage': False, 'statut': 'Préparée', 'actions': [dict(a_, reporte=True) for a_ in ant], 'resp': x.user['id'], 'cree': iso()}
     x.ecrit('revues', r); return {'id': r['id']}
@@ -584,7 +596,8 @@ def preparer_revue(x, d):
 def engagement_revue(x, d):
     """Engagements pris en revue : qui fait quoi pour quand, avec l'avancement, un commentaire et une pièce."""
     interne(x); x.exige('revues', 'm'); r = x.get('revues', d['id']); l = r.setdefault('actions', []); v = d.get('valeur') or {}
-    if d.get('index') is None:
+    if 'valeur' not in d: pass
+    elif d.get('index') is None:
         a = {'nom': texte(v.get('nom'), 160, 'Décrivez l’engagement.'), 'resp': v.get('resp') if v.get('resp') in ('ONDA', 'Concessionnaire') else 'ONDA', 'porteur': v.get('porteur') or x.user['id'], 'fin': ok_date(v.get('fin') or dans(30)), 'statut': 'À faire', 'commentaire': '', 'piece': None, 'suivi': []}; l.append(a)
         if a['porteur'] != x.user['id'] and x.get('users', a['porteur'], False): x.notifie(a['porteur'], f'Engagement de revue à tenir avant le {a["fin"][8:]}/{a["fin"][5:7]} : {a["nom"]}', '#/comptes/' + r['compte'] + '/plans', 'action')
         if a['resp'] == 'Concessionnaire':
@@ -594,7 +607,7 @@ def engagement_revue(x, d):
         if v.get('statut') not in ('À faire', 'En cours', 'Fait', 'Abandonné'): raise E('Avancement inconnu.')
         a['suivi'].append({'date': iso(), 'par': x.user['id'], 'statut': v['statut'], 'commentaire': texte(v.get('commentaire'), 400)}); a.update(statut=v['statut'], commentaire=texte(v.get('commentaire'), 400), piece=v.get('piece') or a.get('piece'))
         if v.get('fin'): a['fin'] = ok_date(v['fin'])
-    for k in ('participants', 'decisions', 'vigilance'):
+    for k in ('participants', 'decisions', 'vigilance', 'engagements'):
         if k in d: r[k] = texte(d[k], 1500)
     if 'partage' in d: r['partage'] = bool(d['partage']); r['statut'] = 'Partagée' if r['partage'] else r.get('statut', 'Préparée')
     x.ecrit('revues', r)
@@ -606,6 +619,50 @@ def effet_action(x, d):
     interne(x); x.exige('revues', 'l'); b = bilan_plan(x, {'compte': d['compte'], 'debut': ok_date(d['date']), 'actions': []})
     if not b: raise E('Pas assez de ventes après cette date pour mesurer un effet.')
     return b
+
+
+# ================================================================== fiche de site et évaluation des concessionnaires (14.01.003, 14.07.004)
+@action
+def fiche_site(x, d):
+    """Performance d'un site à quatre niveaux, de l'aéroport à l'espace en passant par le terminal et la zone, avec les niveaux en dessous."""
+    interne(x); x.exige('espaces', 'l'); x.exige('ventes', 'l'); a = x.get('aeroports', d['aeroport']); es = [q for q in x.liste('espaces') if q['aeroport'] == a['id']]; niv = 'aeroport'
+    if d.get('terminal'): es = [q for q in es if q.get('terminal') == d['terminal']]; niv = 'terminal'
+    if d.get('zone'): es = [q for q in es if q['zone'] == d['zone']]; niv = 'zone'
+    if d.get('espace'): es = [q for q in es if q['id'] == d['espace']]; niv = 'espace'
+    if not es: raise E('Aucun espace à ce niveau.', 404)
+    ms = sorted({v['mois'] for v in x.liste('ventes')}); A, B = set(ms[-12:]), set(ms[-24:-12]); V = {}; fin = x.peut('factures', 'l')
+    for v in x.liste('ventes'): z = V.setdefault(v['pdv'], [0, 0]); z[0] += v['ca'] if v['mois'] in A else 0; z[1] += v['ca'] if v['mois'] in B else 0
+    R = {}
+    if fin:
+        for f in x.liste('factures', lambda f: f.get('periode') in A and f.get('type') == 'Facture'): R[f['pdv']] = R.get(f['pdv'], 0) + f.get('fixe', 0) + f.get('variable', 0)
+    def mesure(l):
+        occ = [q for q in l if q['statut'] in ('Loué', 'Occupé', 'À libérer')]; pv = [q['pdv'] for q in l if q.get('pdv')]; n = sum(V.get(p, [0, 0])[0] for p in pv); n1 = sum(V.get(p, [0, 0])[1] for p in pv); st = sum(q['surface'] for q in l); so = sum(q['surface'] for q in occ)
+        return {'espaces': len(l), 'surface': st, 'occupation': round(100 * so / st) if st else None, 'ca': n, 'evolution': round((n / n1 - 1) * 100, 1) if n1 else None, 'caM2': round(n / so) if so else None, 'redevances': sum(R.get(p, 0) for p in pv) if fin else None}
+    cle = {'aeroport': 'terminal', 'terminal': 'zone', 'zone': 'id'}.get(niv); enf = []
+    if cle:
+        for k in sorted({q.get(cle) or 'Non précisé' for q in es}):
+            l = [q for q in es if (q.get(cle) or 'Non précisé') == k]; enf.append({'cle': k, 'libelle': l[0]['ref'] if cle == 'id' else k, 'statut': l[0]['statut'] if cle == 'id' else None, **mesure(l)})
+    return {'niveau': niv, 'aeroport': a['id'], 'nom': a['nom'], 'region': a.get('region'), 'terminal': d.get('terminal'), 'zone': d.get('zone'), 'espace': d.get('espace'), **mesure(es), 'enfants': enf, 'niveauEnfants': {'terminal': 'Terminaux', 'zone': 'Zones', 'id': 'Espaces'}.get(cle)}
+
+
+@action
+def evaluation_concessionnaires(x, d):
+    """Évolution des concessionnaires sur quatre trimestres, par groupe (activité, aéroport, zone, région ou catégorie), avec l'écart à la moyenne du groupe. Le score lui-même reste calculé par l'écran de classement, avec ses poids paramétrés."""
+    interne(x); x.exige('ventes', 'l'); axe = d.get('axe') if d.get('axe') in ('activite', 'aeroport', 'zone', 'region', 'categorie') else 'activite'; es = {q['id']: q for q in x.liste('espaces')}; ae = {q['id']: q for q in x.liste('aeroports')}; cs = {c['id']: c for c in x.liste('comptes')}
+    ms = sorted({v['mois'] for v in x.liste('ventes')}); A, B = set(ms[-12:]), set(ms[-24:-12]); tr = [set(ms[-12 + 3 * i: -9 + 3 * i or None]) for i in range(4)]; par = {}
+    for v in x.liste('ventes'): par.setdefault(v['pdv'], {})[v['mois']] = v['ca']
+    g = {}
+    for p in x.liste('pdvs', lambda p: p['statut'] == 'Ouvert'):
+        cle = {'activite': p['activite'], 'aeroport': p['aeroport'], 'zone': es.get(p.get('espace'), {}).get('zone', 'Non précisée'), 'region': ae.get(p['aeroport'], {}).get('region', 'Non précisée'), 'categorie': cs.get(p['compte'], {}).get('categorie', 'Standard')}[axe]
+        r = g.setdefault((cle, p['compte']), {'groupe': cle, 'compte': p['compte'], 'ca': 0, 'ca1': 0, 'surface': 0, 'pdvs': 0, 'tr': [0, 0, 0, 0]}); s_ = par.get(p['id'], {}); r['pdvs'] += 1; r['surface'] += p['surface']; r['ca'] += sum(c for m, c in s_.items() if m in A); r['ca1'] += sum(c for m, c in s_.items() if m in B)
+        for i in range(4): r['tr'][i] += sum(c for m, c in s_.items() if m in tr[i])
+    out = []
+    for r in g.values():
+        r['caM2'] = round(r['ca'] / r['surface']) if r['surface'] else 0; r['evolution'] = round((r['ca'] / r['ca1'] - 1) * 100, 1) if r['ca1'] else None; t = [round(q / r['surface'] / 3) if r['surface'] else 0 for q in r.pop('tr')]; r['trimestres'] = t; r['tendance'] = round((t[3] / t[0] - 1) * 100, 1) if t[0] else None
+    for cle in sorted({r['groupe'] for r in g.values()}):
+        l = sorted((r for r in g.values() if r['groupe'] == cle), key=lambda r: -r['caM2']); moy = sum(r['ca'] for r in l) / (sum(r['surface'] for r in l) or 1)
+        for i, r in enumerate(l): r['rang'] = i + 1; r['sur'] = len(l); r['ecartMoyenne'] = round((r['caM2'] / moy - 1) * 100, 1) if moy else None; out.append(r)
+    return {'axe': axe, 'lignes': out, 'groupes': [{'groupe': k, 'comptes': len([r for r in out if r['groupe'] == k]), 'caM2': round(sum(r['ca'] for r in out if r['groupe'] == k) / (sum(r['surface'] for r in out if r['groupe'] == k) or 1))} for k in sorted({r['groupe'] for r in out})]}
 
 
 # ================================================================== traitements périodiques

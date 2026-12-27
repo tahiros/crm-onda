@@ -162,4 +162,11 @@ class Securite(Serveur):
         s.assertEqual(s.client('x1').action('consulter', type='comptes', id='C001')[0], 403)
 
 
+class DoublonsComptes(Serveur):
+    def test_le_compte_erp_est_propose_a_conserver(s):
+        d = s.client('u2'); c = next(q for q in d.etat()['comptes'] if q['id'] == 'C010'); s.assertTrue(c.get('numeroERP')); n = d.post('/api/rec/comptes', {'nom': c['nom'], 'secteur': c['secteur'], 'statut': 'Prospect'})[1]['res']['id']
+        p = next(q for q in d.action('doublons_comptes')[1]['res'] if {q['a'], q['b']} == {'C010', n}); s.assertEqual((p['a'], p['b'], p['bloque']), ('C010', n, False)); s.assertEqual(d.action('fusionner', garder=p['b'], absorber=p['a'])[0], 400, 'on ne fait pas disparaître un compte de l’ERP')
+        s.assertEqual(d.action('fusionner', garder=p['a'], absorber=p['b'])[0], 200); s.assertFalse(d.action('doublons_comptes')[1]['res'])
+
+
 if __name__ == '__main__': unittest.main()

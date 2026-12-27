@@ -78,6 +78,15 @@ class Ventes(Serveur):
         c = s.client('u1'); p = next(p for p in c.etat()['pdvs'] if p['statut'] == 'Ouvert' and p['activite'] == 'Restauration'); r = c.action('comparables', pdv=p['id'])[1]['res']; s.assertEqual(r['lignes'][r['rang'] - 1]['pdv'], p['id']); s.assertTrue(all(q['caM2'] >= r['lignes'][i + 1]['caM2'] for i, q in enumerate(r['lignes'][:-1])))
         pv = c.action('prevision_ventes', niveau='pdv', aeroport='CMN')[1]['res']; s.assertTrue(pv['lignes'] and all(len(q['previsions']) == 3 for q in pv['lignes'])); s.assertTrue(any(q['erreur'] is not None for q in pv['lignes'])); s.assertTrue(c.action('prevision_ventes', niveau='famille')[1]['res']['lignes'])
         s.assertEqual(s.client('x1').action('analyse_produits')[0], 403)
+    def test_fiche_de_site_par_niveau(s):
+        c = s.client('u1'); a = c.action('fiche_site', aeroport='CMN')[1]['res']; s.assertEqual(a['niveauEnfants'], 'Terminaux'); s.assertAlmostEqual(sum(q['ca'] for q in a['enfants']), a['ca'], delta=2); s.assertIsNotNone(a['redevances'])
+        t = c.action('fiche_site', aeroport='CMN', terminal=a['enfants'][0]['cle'])[1]['res']; s.assertEqual((t['niveau'], t['niveauEnfants']), ('terminal', 'Zones')); z = c.action('fiche_site', aeroport='CMN', terminal=t['terminal'], zone=t['enfants'][0]['cle'])[1]['res']; s.assertEqual(z['niveauEnfants'], 'Espaces'); s.assertEqual(sum(q['espaces'] for q in z['enfants']), z['espaces'])
+        s.assertIsNone(s.client('u4').action('fiche_site', aeroport='CMN')[1]['res']['redevances'], 'sans droit sur les finances, pas de redevances'); s.assertEqual(c.action('fiche_site', aeroport='CMN', terminal='T9')[0], 404)
+    def test_evaluation_des_concessionnaires(s):
+        c = s.client('u1')
+        for axe in ('activite', 'aeroport', 'zone', 'region', 'categorie'):
+            r = c.action('evaluation_concessionnaires', axe=axe)[1]['res']; s.assertTrue(r['lignes']); s.assertTrue(all(len(q['trimestres']) == 4 and 1 <= q['rang'] <= q['sur'] for q in r['lignes']), axe)
+            for k in r['groupes']: l = [q for q in r['lignes'] if q['groupe'] == k['groupe']]; s.assertEqual(len(l), k['comptes']); s.assertEqual([q['rang'] for q in l], list(range(1, len(l) + 1))); s.assertTrue(min(q['ecartMoyenne'] for q in l) <= 0 <= max(q['ecartMoyenne'] for q in l))
 
 
 class Revues(Serveur):

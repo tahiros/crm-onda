@@ -184,6 +184,10 @@ def doublons_comptes(x, d):
     if 'nom' in k['comptes'] and k.get('seuilComptes', 1) <= 1:      # raisons sociales contenues l'une dans l'autre
         n = {c['id']: calculs.norme(c['nom']) for c in cs}; ids = sorted(n)
         l += [{'a': a, 'b': b, 'criteres': ['nom proche']} for i, a in enumerate(ids) for b in ids[i + 1:] if (a, b) not in vus and len(n[a]) > 5 and len(n[b]) > 5 and (n[a] in n[b] or n[b] in n[a])]
+    erp = {c['id'] for c in cs if c.get('numeroERP')}      # le compte connu de l'ERP est proposé comme compte à conserver
+    for p in l:
+        if p['b'] in erp and p['a'] not in erp: p['a'], p['b'] = p['b'], p['a']
+        p['bloque'] = p['a'] in erp and p['b'] in erp
     return l
 
 
