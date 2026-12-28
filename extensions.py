@@ -80,7 +80,7 @@ def installer(serveur):
     S = serveur
     S.PROTEGES['comptes'] = set(S.PROTEGES['comptes']) | {'evolutions', 'historiqueStatut'}
     S.PROTEGES['activites'] = {'versions', 'reports'}; S.PROTEGES['plans'] = {'versions'}; S.PROTEGES['contacts'] = {'fusionDe'}
-    import actions_v3, actions_v3b, actions_v3c, actions_v3d, actions_v3e, actions_v3f  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
+    import actions_v3, actions_v3b, actions_v3c, actions_v3d, actions_v3e, actions_v3f, actions_v3g  # noqa: F401  (enregistrent les actions métier et complètent NOUVEAUX et CONFIG)
     actions_v3b.installer(); actions_v3c.installer(); actions_v3d.installer()
     S.OBJ.update(NOUVEAUX)
     for t in NOUVEAUX: S.PROTEGES[t] = '*'

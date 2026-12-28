@@ -22,6 +22,8 @@ Document généré par `python3 outils/backlog.py`. Le classement des exigences 
 ## Pratiques de référence non couvertes
 
 - **Relevé annuel certifié du chiffre d’affaires et rapprochement de fin d’année** (Redevances). Les audits publiés par de grands aéroports rapprochent les caisses, la comptabilité et les déclarations ; le relevé annuel certifié engage le concessionnaire. La maquette ne prévoit aujourd’hui que la certification mensuelle, au dépôt de la déclaration.
+- **Plans intérieurs géoréférencés des terminaux, tenus à jour dans le SIG** (Cartographie et lecture par site). La maquette montre un contour schématique du pays et des plans fictifs. Les plans réels viendront du SIG du projet, avec le même identifiant d’espace, pour situer chaque concession dans son terminal.
+- **Partage de données à double sens inscrit au contrat : ventes et indicateurs du concessionnaire, trafic par terminal fourni chaque mois par l’aéroport** (Relation avec les concessionnaires). Le code ACI EUROPE recommande une obligation réciproque dans la convention : le concessionnaire fournit ventes, dépense par passager, panier moyen, taux de pénétration et ventes au m² ; l’aéroport fournit le trafic par terminal, réalisé et prévu, au moins chaque mois. Le portail de la maquette ne donne pas encore le trafic au concessionnaire.
 
 ## Socle technique
 

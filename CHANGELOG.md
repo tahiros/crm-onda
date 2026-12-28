@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Carte du réseau, 28 décembre 2026
+
+- *Carte du réseau* (écran A9, menu Pilotage) : un point par aéroport, coloré selon l'indicateur choisi (taux d'occupation, chiffre d'affaires du mois ou de l'année face à l'an passé, dépense par passager). Filtres par région et par activité, classement, points d'attention, tableau de tous les indicateurs.
+- *Fiche d'un aéroport* (clic sur la carte) : occupation, chiffre d'affaires du mois, de l'année et sur douze mois, chacun comparé à la même période un an plus tôt ; courbe mensuelle ; répartition par zone et par activité ; concessionnaires avec leur activité (dernier échange, demandes ouvertes, déclarations en retard, dernier contrôle) ; concessions, une ligne par espace, espaces libres compris.
+- *Fiche d'un concessionnaire dans un aéroport* : performance, part du chiffre d'affaires de l'aéroport, ses concessions, journal d'activité (échanges, demandes, déclarations, contrôles), présence dans les autres aéroports.
+- *Couche pour le SIG* : export GeoJSON (un point par aéroport et ses indicateurs), soumis au droit d'export et tracé. Le contour du pays et les plans restent schématiques : le SIG du projet n'est pas raccordé (exigence 07.01.003 laissée à « Simulé »).
+- Le taux d'occupation est donné en surface, avec le nombre d'espaces à côté. L'écran C4 précise désormais ses deux mesures et renvoie à la carte du réseau.
+- *Référentiel des pratiques* (A5) : huit pratiques ajoutées sur la lecture cartographique des concessions et les données rendues au concessionnaire, dont deux à prévoir (plans intérieurs géoréférencés, trafic par terminal partagé avec le concessionnaire). Chacune dit si sa source a été lue (Esri pour Pittsburgh, Amadeus PROPworks, ACI EUROPE Tender Code) ou reste à confirmer (ACRP 54 et 279, Esri pour Miami, Veovo : pages non consultables).
+- Tests : 26 tests du serveur (`tests/test_carte.py`) et un parcours d'écran (`tests/ui/parcours_carte.mjs`, 35 contrôles qui comparent l'écran aux calculs du serveur).
+
 ## Version 3, 27 décembre 2026
 
 **Couverture des 399 exigences du lot 2** : 338 fonctionnelles (190 en version 2), 59 simulées (38), 2 partielles (149), aucune non couverte (22). Chaque ligne se vérifie dans l'écran F5. Les deux partielles demandent autre chose qu'une application web : alertes quand l'application est fermée (17.08.001) et contrôle de conformité des terminaux (17.10.003).

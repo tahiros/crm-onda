@@ -91,7 +91,7 @@ function pratiques(d) {
   const C = { 'En place': 'v', 'Nouveau': 'b_', 'À prévoir': 'a' }, themes = [...new Set(d.pratiques.map(p => p.theme))], n = k => d.pratiques.filter(p => p.statut === k).length;
   return kpis([['Pratiques recensées', n0(d.pratiques.length), 'périmètre CRM'], ['Déjà en place', n0(n('En place')), 'dans la maquette d’origine'], ['Ajoutées', n0(n('Nouveau')), 'dans cette version'], ['À prévoir', n0(n('À prévoir')), 'non couvertes', n('À prévoir') ? 'a' : '']])
     + `<p class="note">Ce référentiel rapproche la maquette des pratiques observées dans les aéroports de référence, limité au périmètre du CRM. Chaque ligne renvoie à l’écran qui la met en œuvre.</p>`
-    + themes.map(t => carte(t, tab([['Pratique', p => `<strong>${e(p.pratique)}</strong><small>${e(p.pourquoi)}</small>`], ['Source', p => `<span class="doux">${e(p.source)}</span>`], ['Dans la maquette', p => pill(p.statut, C[p.statut])], ['', p => `<a class="b s" href="#/${p.ecran}">Ouvrir</a>`]], d.pratiques.filter(p => p.theme === t)))).join('<br>');
+    + themes.map(t => carte(t, tab([['Pratique', p => `<strong>${e(p.pratique)}</strong><small>${e(p.pourquoi)}</small>`], ['Source', p => `<span class="doux">${e(p.source)}</span>${p.controle ? `<small>${e(p.controle)}</small>` : ''}`], ['Dans la maquette', p => pill(p.statut, C[p.statut])], ['', p => `<a class="b s" href="#/${p.ecran}">Ouvrir</a>`]], d.pratiques.filter(p => p.theme === t)))).join('<br>');
 }
 
 export function pilotage([o = 'echeances', p1]) {

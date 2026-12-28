@@ -22,7 +22,7 @@ Le navigateur s'ouvre sur http://localhost:8080. Si ce port est pris, le termina
 1. **Déclaration de CA** : entrez avec Imane Lahlou (portail), déclarez novembre avec un montant trop bas. Passez à Hind Raji, écran D2 : l'écart avec COSMOS est ouvert. Demandez une correction ou validez, puis suivez la facture dans F3 (profil administrateur).
 2. **Attribution d'un espace** : avec Rachid Alaoui, écran C5, essayez d'ouvrir les plis de la consultation de Marrakech avant l'heure. Attribuez ensuite celle de Casablanca et préparez la convention.
 3. **Rejet de l'ERP** : avec Meryem Saadi, écran F3, rejouez le flux F01 rejeté. Ajoutez un ICE de 15 chiffres au compte Bissara Kitchen, puis rejouez.
-4. **Carte** : écran C4, un aéroport, puis un espace.
+4. **Carte des espaces** : écran C4, un aéroport, puis un espace.
 5. **Simulation du CA** : écran A2, onglet Simulation du CA.
 6. **Visite sans réseau** : écran F2.
 7. **Couverture** : l'écran F5 liste les exigences une par une.
@@ -41,6 +41,7 @@ Le navigateur s'ouvre sur http://localhost:8080. Si ce port est pris, le termina
 18. **Circuit de validation** (F6, onglet Circuits et statuts) : avec Meryem Saadi, ajoutez une seconde étape au circuit des offres. Après essai, validation et déploiement, une offre à forte remise demande deux validations par deux personnes.
 19. **Modèles** (F4, onglet Modèles) : avec Youssef Mansouri, préparez une nouvelle version d'un modèle et soumettez-la. Rachid Alaoui la publie ; l'ancienne reste dans l'historique.
 20. **Mode hors ligne** (écran F2, « Ma tournée ») : avec Salma Idrissi, préparez la trousse avec un code. Coupez le réseau et rechargez la page : la trousse s'ouvre avec le code, un compte rendu se prépare. Rétablissez le réseau : il rejoint l'historique du compte. Le lien « Voir le mode hors ligne » montre la même chose sans couper le réseau.
+21. **Carte du réseau** (écran A9) : avec Rachid Alaoui, lisez sur la carte le taux d'occupation de chaque aéroport, puis passez au chiffre d'affaires du mois ou de l'année face à l'an passé. Cliquez sur Casablanca : ses concessions, espace par espace, et ses concessionnaires avec leur dernier échange, leurs demandes ouvertes et leurs déclarations en retard. Ouvrez un concessionnaire : sa performance dans l'aéroport, ses concessions, le journal de son activité. « Exporter pour le SIG » donne la couche au format GeoJSON.
 
 Changez de profil avec le bouton qui porte votre nom, en haut à droite. Les changements faits par un collègue apparaissent d'eux-mêmes en moins d'une minute.
 

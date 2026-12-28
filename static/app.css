@@ -96,3 +96,7 @@ svg.orga{display:block;max-width:100%;height:auto;margin:0 auto}svg.orga text{fo
 
 /* Un texte réservé aux lecteurs d’écran placé dans un tableau large reste dans la zone défilante du tableau. */
 .tw{position:relative}
+/* carte du réseau (A9) */
+.carte-r a.pt{text-decoration:none}.carte-r a.pt:focus{outline:none}.carte-r a.pt:focus-visible circle{stroke:var(--encre);stroke-width:3}.carte-r .pt text .val{font-weight:500}.nb{white-space:nowrap}.lib-l .hb{grid-template-columns:minmax(90px,45%) 1fr}.lib-l .hb .lab{white-space:normal}
+@media(max-width:760px){.carte-r .pt text{font-size:14px}}
+@media (pointer:coarse),(max-width:760px){main .hb .lab a{display:inline-block;min-height:28px;padding-top:5px;padding-bottom:5px}}
